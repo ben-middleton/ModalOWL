@@ -1,0 +1,13 @@
+# Rust and Protégé builds
+/target/
+/protege/build/
+*.class
+
+# Python build script caches
+__pycache__/
+*.pyc
+
+# Local editor and macOS files
+*.swp
+*~
+.DS_Store

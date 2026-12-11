@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+<plugin>
+  <extension id="reasoner" point="org.protege.editor.owl.inference_reasonerfactory">
+    <name value="Modal OWL"/>
+    <class value="org.modalowl.ReasonerInfo"/>
+  </extension>
+  <extension id="formats" point="org.protege.editor.core.application.EditorKitHook">
+    <class value="org.modalowl.FormatHook"/>
+    <editorKitId value="OWLEditorKit"/>
+  </extension>
+</plugin>

@@ -1,0 +1,6 @@
+name = "modal-el"
+version = "0.1.0"
+defaultTargets = ["ModalEL"]
+
+[[lean_lib]]
+name = "ModalEL"

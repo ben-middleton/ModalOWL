@@ -1,0 +1,631 @@
+\documentclass{article}
+\usepackage{geometry}
+\geometry{letterpaper}
+\usepackage{graphicx}
+\usepackage{amssymb, amsmath, amsthm, setspace, enumerate, proof, tikz}
+
+\usetikzlibrary{shapes,decorations,arrows,calc,arrows.meta,fit,positioning}
+\tikzset{
+    -Latex,auto,node distance =1 cm and 1 cm,semithick,
+    state/.style ={ellipse, draw, minimum width = 0.7 cm},
+    point/.style = {circle, draw, inner sep=0.04cm,fill,node contents={}},
+    bidirected/.style={Latex-Latex,dashed},
+    el/.style = {inner sep=2pt, align=left, sloped}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{bookmark}
+
+\title{Subsumption for OWL 2 EL with S4 Possibility\\and the Role of Property Ranges}
+\author{Ben Middleton \and GPT-6.3-Astra}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We extend OWL~2~EL with an \textsf{S4} possibility operator in every class-expression position. A subsumption test reduces to polynomially many ordinary consistency tests of polynomial size. The reduction works with varying object domains, global axioms, rigid individual names, keys and datatypes. It is verified in Lean relative to an ordinary consistency procedure. The complexity of the ordinary tests depends on how property ranges are checked. With equivalent object properties expanded into mutual inclusions before the chain-range check, modal subsumption is $\mathsf{P}$-complete. Reading the check literally on unexpanded axioms admits an $\mathsf{EXPTIME}$-hard fragment even without possibility.
+\end{abstract}
+
+\section{Introduction}
+
+A requirement about what an object \emph{could} be need not describe what it is here and now. For example, an ontologist might want to say that each human could have a human sibling while remaining human. Write $\Diamond$ for possibility. The axiom
+\[
+\textsf{Human} \sqsubseteq \Diamond(\textsf{Human} \sqcap \exists \textsf{hasSibling} . \textsf{Human})
+\]
+makes this claim about each particular human. It does not require anyone to have a sibling in the current world. A second example distinguishes a scheduled event from a meeting that actually takes place. In
+\[
+\textsf{SchedulingAMeeting} \sqsubseteq \exists \textsf{schedules} . \Diamond \textsf{Meeting}
+\]
+the scheduling relation holds here. Its target must be a meeting in some accessible world, which can be the current world.
+
+Can a classifier compute the entailed class hierarchy when possibility occurs on either side of a subclass axiom? The OWL profiles specification lists polynomial-time completeness for ordinary EL subsumption \cite[\S5]{profiles}. We make the range inheritance condition behind this bound precise in Section~\ref{sec:profile}. For branching-time $\mathcal{EL}$, Guti\'errez-Basulto, Jung, and Lutz use a role translation for a tractable fragment that includes existential reachability \cite[\S5]{branching}.
+
+We first give a counterpart translation for $\mathcal{EL}^+_\bot$ with \textsf{S4} possibility. A nominal poses a problem for this translation. The same individual can instantiate different classes at two worlds, but its name denotes a single element in an ordinary OWL interpretation. Section~\ref{sec:profile} gives a different reduction for the full profile. It uses the fact that a possibility requires the presence of one specified object at a successor world. An ordinary OWL consistency test determines what that requirement implies for the object and for the individuals named in the ontology. The number and size of these tests are polynomial regardless of the cost of solving any one test.
+
+\section{Modal Description Logic}
+
+\subsection{\texorpdfstring{$\mathcal{EL}^+_\bot$}{The basic language}}
+
+The primitive vocabulary of an $\mathcal{EL}^+_\bot$ language $\mathcal{L}$ consists of a set of atomic class symbols $\{A_1,...,A_n\}$ and a set of binary relation symbols $\{r_1,...,r_m\}$. The set of $\mathcal{L}$-terms is defined inductively as follows:
+$$
+\top \mid \bot \mid A_i \mid C \sqcap D \mid \exists r_i . C
+$$
+The size $\#C$ counts one node for each occurrence of $\top$, $\bot$, an atomic class, a conjunction or an existential restriction, including repetitions. For example, $\#(A_i \sqcap \exists r_i . (\top \sqcap A_i)) = 6$.
+
+Write $\mathcal R$ for the role symbols of $\mathcal L$. A sentence is a class inclusion $C\sqsubseteq D$ between terms or a role inclusion $\circ(\overline r)\sqsubseteq s$ with $\overline r\in\mathcal R^*$ and $s\in\mathcal R$. The latter requires every path labelled by the word $\overline r$ to have endpoints related by $s$. We allow repeated roles. The empty word denotes identity, so $\circ()\sqsubseteq s$ expresses reflexivity. For a word $\overline r=(r_1,\ldots,r_n)$ put
+\[
+\#(C\sqsubseteq D)=\#C+\#D,\qquad
+\#(\circ(\overline r)\sqsubseteq s)=n+1.
+\]
+An $\mathcal{L}$-ontology $\mathcal{O}$ is a finite set of $\mathcal{L}$-sentences. We define $\#\mathcal{O} = \sum_{\phi \in \mathcal{O}} \#\phi$.
+
+An $\mathcal{L}$-structure is a tuple $\mathcal{M} = \langle M, ( \cdot )^\mathcal{M} \rangle$, where $M$ is a non-empty set (the \emph{domain} of the structure) and $( \cdot )^\mathcal{M}$ (the \emph{interpretation} function) assigns to each $A_i$ a subset of $M$ and to each $r_i$ a subset of $M^2$. $( \cdot )^\mathcal{M}$ is recursively extended to all $\mathcal{L}$-terms as follows:
+\begin{align*}
+\top^\mathcal{M} &= M \\
+\bot^\mathcal{M} &= \emptyset \\
+(C \sqcap D)^\mathcal{M} &= C^\mathcal{M} \cap D^\mathcal{M} \\
+(\exists r_i . C)^\mathcal{M} &= \{a \in M: \langle a, b \rangle \in r_i^\mathcal{M} \text{ for some } b \in C^\mathcal{M} \}.
+\end{align*}
+Truth on $\mathcal{M}$ is defined as follows:
+\begin{align*}
+\mathcal{M} \models C \sqsubseteq D &\iff C^\mathcal{M} \subseteq D^\mathcal{M} \\
+\mathcal{M} \models \circ(\overline{r}) \sqsubseteq s &\iff \circ\left(r_1^\mathcal{M},...,r_n^\mathcal{M}\right) \subseteq s^\mathcal{M}
+\end{align*}
+
+An $\mathcal{L}$-ontology $\mathcal{O}$ is true on $\mathcal{M}$ (in symbols, $\mathcal{M} \models \mathcal{O}$) just in case every member of $\mathcal{O}$ is true on $\mathcal{M}$. An $\mathcal{L}$-ontology $\mathcal{O}$ logically implies an $\mathcal{L}$-sentence $\phi$ just in case for all $\mathcal{M}$, $\mathcal{M} \models \mathcal{O}$ only if $\mathcal{M} \models \phi$. Given an $\mathcal{L}$-ontology $\mathcal{O}$, we define
+$$
+H(\mathcal{O}) = \{A \sqsubseteq B: \mathcal{O} \models A \sqsubseteq B\}
+$$
+where $A,B$ range over a specified finite signature of atomic classes. By default these are the names in the ontology. We count any additional names in the input size. \emph{Subsumption} decides a single inclusion $C\sqsubseteq D$, with both terms counted in the input. \emph{Classification} computes $H$. Both problems for the ordinary fragment above are solvable in polynomial time, including with empty role chains \cite{envelope,further}.
+
+\subsection{\texorpdfstring{$\mathcal{EL}^+_\bot[\Diamond]$}{Adding possibility}}
+
+Extend the grammar recursively by $C ::= \cdots \mid \Diamond C$ and count each $\Diamond$ as one node. For example, $\Diamond(A_i\sqcap\exists r_i.\Diamond B)$ says that in some accessible world the object belongs to $A_i$ and has an $r_i$-successor that belongs to $B$ in a world accessible from there. The inner possibility concerns that successor.
+
+An $\mathcal{L}[\Diamond]$-structure is a tuple $\mathbb{M} = \langle \{\mathcal{M}_i\}_{i \in I}, \prec \rangle$, where the index set $I$ is nonempty, the $\mathcal{M}_i$ are $\mathcal{L}$-structures whose domains may overlap arbitrarily, and $\prec$ is a binary relation over $I$ (the \emph{accessibility} relation). Intuitively, the $\mathcal{M}_i$ represent possible worlds and $i \prec j$ means that, from the perspective of $\mathcal{M}_i$, $\mathcal{M}_j$ is possible. In the context of $\mathbb{M}$, the interpretation of an $\mathcal{L}[\Diamond]$-term in $\mathcal{M}_i$ uses the following clause for possibility.
+$$
+(\Diamond C)^{\mathcal{M}_i} = \{a \in M_i: \exists j\in I\ (i\prec j \ \land\ a\in M_j \ \land\ a\in C^{\mathcal{M}_j}) \}
+$$
+Since the subclass relation $\sqsubseteq$ between classes is generally interpreted as holding of necessity, we take an $\mathcal{L}[\Diamond]$-sentence $C \sqsubseteq D$ to be true on $\mathbb{M}$ iff for every $i\in I$, $C^{\mathcal{M}_i} \subseteq D^{\mathcal{M}_i}$. Likewise, we consider $\circ(\overline{r}) \sqsubseteq s$ to be true on $\mathbb{M}$ iff for every $i\in I$, $\circ\left(r_1^{\mathcal{M}_i},...,r_n^{\mathcal{M}_i}\right) \subseteq s^{\mathcal{M}_i}$.
+
+Logical implication over $\mathcal{L}[\Diamond]$ varies depending on what structural conditions are imposed on $\prec$. In general, given a class $\textsf{C}$ of $\mathcal{L}[\Diamond]$-structures, we define logical implication relative to $\textsf{C}$:
+$$
+\mathcal{O} \models_\textsf{C} \phi \iff \text{for every } \mathbb{M} \in \textsf{C}: \mathbb{M} \models \mathcal{O} \text{ only if } \mathbb{M} \models \phi
+$$
+The standard frame classes include the following.
+\begin{align*}
+\textsf{K} &= \text{ all $\mathcal{L}[\Diamond]$-structures } \\
+\textsf{T} &= \text{ all $\mathcal{L}[\Diamond]$-structures with reflexive $\prec$ } \\
+\textsf{B} &= \text{ all $\mathcal{L}[\Diamond]$-structures with reflexive and symmetric $\prec$ } \\
+\textsf{S4} &= \text{ all $\mathcal{L}[\Diamond]$-structures with reflexive and transitive $\prec$ } \\
+\textsf{S5} &= \text{ all $\mathcal{L}[\Diamond]$-structures with reflexive, symmetric and transitive $\prec$}
+\end{align*}
+For \textsf{S4}, reflexivity gives $C\sqsubseteq\Diamond C$ and transitivity gives $\Diamond\Diamond C\sqsubseteq\Diamond C$. Applying reflexivity to $\Diamond C$ gives the converse of the latter inclusion. These laws hold even when the object domains vary.
+
+\section{Polynomial-time subsumption in the nominal-free fragment}\label{sec:counterpart}
+
+\subsection{Lewis Translation}
+
+Let $\mathcal{L}$ be an $\mathcal{EL}^+_\bot$ language. $\mathcal{L}[\prec]$ is the $\mathcal{EL}^+_\bot$ language obtained by adding a new relation symbol $\prec$ to $\mathcal{L}$. To simplify notation, we write an $\mathcal{L}[\prec]$-structure as $\langle \mathcal{M}, \prec \rangle$, where $\prec$ denotes its own interpretation. We now define the \emph{Lewis translation} $L(\Phi)$ of an $\mathcal{L}[\Diamond]$-term $\Phi$ to be the $\mathcal{L}[\prec]$-term obtained by replacing every occurrence of $\Diamond$ in $\Phi$ with $\exists \hspace{-1mm}\prec$. For example, $L(\Diamond(A_i \sqcap (\exists r_i . \Diamond B))) = \exists \hspace{-1mm} \prec \hspace{-1mm} . (A_i \sqcap (\exists r_i . \exists \hspace{-1mm} \prec \hspace{-1mm} . B))$. The name recalls Lewis' counterpart semantics \cite{lewis}. Here the fresh role links representatives of the same object across worlds. It carries no similarity requirement. For an $\mathcal{L}[\Diamond]$-ontology $\mathcal{O}$, $L(\mathcal{O})$ is the $\mathcal{L}[\prec]$-ontology obtained by replacing every term in $\mathcal{O}$ with its Lewis translation. Our strategy is to use the Lewis translation to reduce the class subsumption problem in $\mathcal{L}[\Diamond]$ to the class subsumption problem in $\mathcal{L}[\prec]$, which is known to be polynomial time.
+
+\subsection{Converting Kripke Structures to Lewis Structures}
+
+Let $\mathbb{M} = \langle \{\mathcal{M}_i\}_{i \in I} , \prec \rangle$ be an $\mathcal{L}[\Diamond]$-structure. Define $L(\mathbb{M})$ to be the $\mathcal{L}[\prec]$-structure
+$$
+\left\langle \coprod_{i \in I} \mathcal{M}_i, \{\langle i(a), j(b) \rangle: a\in M_i,\ b\in M_j,\ a=b,\ i\prec j \} \right\rangle
+$$
+where $\coprod_{i \in I} \mathcal{M}_i$ is the disjoint union of the $\mathcal{M}_i$ and $i(a)$ is the element of the disjoint union corresponding to $a \in M_i$.
+
+\begin{lemma}\label{lem:disjoint} For $\Phi \in \mathcal{L}[\Diamond]$ and $a \in M_i$: $a \in \Phi^{\mathcal{M}_i}$ iff $i(a) \in L(\Phi)^{L(\mathbb{M})}$.
+\end{lemma}
+\begin{proof}
+By induction on the construction of $\Phi$. The base cases are immediate.
+
+\underline{Induction Step for $\sqcap$}
+\begin{align*}
+a \in (\Phi \sqcap \Psi)^{\mathcal{M}_i} &\iff a \in \Phi^{\mathcal{M}_i} \text{ and } a \in \Psi^{\mathcal{M}_i} \\
+&\iff i(a) \in L(\Phi)^{L(\mathbb{M})} \text{ and } i(a) \in L(\Psi)^{L(\mathbb{M})} \text{\hspace{1mm} (ind.\ hyp.)} \\
+&\iff i(a) \in (L(\Phi) \sqcap L(\Psi))^{L(\mathbb{M})} = L(\Phi \sqcap \Psi)^{L(\mathbb{M})}
+\end{align*}
+
+\underline{Induction Step for $\exists r$}
+\begin{align*}
+a \in (\exists r . \Phi)^{\mathcal{M}_i} &\iff \langle a, b \rangle \in r^{\mathcal{M}_i} \text{ for some } b \in \Phi^{\mathcal{M}_i} \\
+&\iff \langle a, b \rangle \in r^{\mathcal{M}_i} \text{ for some } i(b) \in L(\Phi)^{L(\mathbb{M})} \text{\hspace{1mm} (ind.\ hyp.)} \\
+&\iff \langle i(a), i(b) \rangle \in r^{L(\mathbb{M})} \text{ for some } i(b) \in L(\Phi)^{L(\mathbb{M})}  \\
+&\iff \langle i(a), b^* \rangle \in r^{L(\mathbb{M})} \text{ for some } b^* \in L(\Phi)^{L(\mathbb{M})} \\
+&\iff i(a) \in (\exists r . L(\Phi))^{L(\mathbb{M})} = L(\exists r . \Phi)^{L(\mathbb{M})}
+\end{align*}
+
+\underline{Induction Step for $\Diamond$}
+\begin{align*}
+a \in (\Diamond \Phi)^{\mathcal{M}_i} &\iff a \in \Phi^{\mathcal{M}_j} \text{ for some }j\text{ with }i\prec j,\ a\in M_j \\
+&\iff j(a) \in L(\Phi)^{L(\mathbb{M})} \text{ for some }j\text{ with }i\prec j,\ a\in M_j \quad\text{(ind.\ hyp.)} \\
+&\iff j(a) \in L(\Phi)^{L(\mathbb{M})} \text{ for some } i(a) \prec j(a) \\
+&\iff b \in L(\Phi)^{L(\mathbb{M})} \text{ for some } i(a) \prec b \\
+&\iff i(a) \in (\exists \prec \hspace{-0.5mm} . \hspace{0.25mm} L(\Phi))^{L(\mathbb{M})} = L(\Diamond \Phi)^{L(\mathbb{M})}
+\end{align*}
+\end{proof}
+
+\begin{corollary}\label{cor:disjoint-inc} For $\Phi, \Psi \in \mathcal{L}[\Diamond]$: $\mathbb{M} \models \Phi \sqsubseteq \Psi$ iff $L(\mathbb{M}) \models L(\Phi) \sqsubseteq L(\Psi)$.
+\end{corollary}
+\begin{proof}
+$\implies$ Suppose $L(\mathbb{M}) \not \models L(\Phi) \sqsubseteq L(\Psi)$. Then there exists $i(a) \in L(\mathbb{M})$ such that $i(a) \in L(\Phi)^{L(\mathbb{M})}$ but $i(a) \not \in L(\Psi)^{L(\mathbb{M})}$. So, by Lemma~\ref{lem:disjoint}, $a \in \Phi^{\mathcal{M}_i}$ but $a \not \in \Psi^{\mathcal{M}_i}$. Hence $\mathbb{M} \not \models \Phi \sqsubseteq \Psi$.
+
+$\impliedby$ Similar.
+\end{proof}
+
+\begin{lemma}\label{lem:disjoint-roles} For $\overline r\in\mathcal R^*$ and $s\in\mathcal R$: $\mathbb{M} \models \circ(\overline{r}) \sqsubseteq s$ iff $L(\mathbb{M}) \models \circ(\overline{r}) \sqsubseteq s$.
+\end{lemma}
+\begin{proof}
+$\implies$ Suppose $L(\mathbb{M}) \not \models \circ(\overline{r}) \sqsubseteq s$. Then there exist $i(a)$, $j(b)$ such that $\langle i(a), j(b) \rangle \in \circ\left(r_1^{L(\mathbb{M})},...,r_n^{L(\mathbb{M})}\right)$ but $\langle i(a), j(b) \rangle \not \in s^{L(\mathbb{M})}$. Since $\overline r\in\mathcal R^*$, this requires $i = j$. Hence, $\langle a, b \rangle \in \circ\left(r_1^{\mathcal{M}_i},...,r_n^{\mathcal{M}_i}\right)$ but $\langle a, b \rangle \not \in s^{\mathcal{M}_i}$. So $\mathbb{M} \not \models \circ(\overline{r}) \sqsubseteq s$.
+
+$\impliedby$ Similar.
+\end{proof}
+
+For an $\mathcal{L}[\prec]$-ontology $\mathcal{O}$, define $\mathcal{O}_\textsf{S4} = \mathcal{O} \cup \{\circ() \sqsubseteq \hspace{1mm} \prec, \circ(\prec, \prec) \sqsubseteq \hspace{1mm} \prec\}$.
+
+\begin{corollary}\label{cor:forward} If $L(\mathcal{O})_\textsf{S4} \models L(\Phi) \sqsubseteq L(\Psi) $ then $\mathcal{O} \models_\textsf{S4} \Phi \sqsubseteq \Psi$.
+\end{corollary}
+\begin{proof} Suppose $\mathcal{O} \not \models_\textsf{S4} \Phi \sqsubseteq \Psi$. Then there exists $\mathbb{M} \in \textsf{S4}$ such that $\mathbb{M} \models \mathcal{O}$ but $\mathbb{M} \not \models \Phi \sqsubseteq \Psi$. So, by Corollary~\ref{cor:disjoint-inc} and Lemma~\ref{lem:disjoint-roles}, $L(\mathbb{M}) \models L(\mathcal{O})$ but $L(\mathbb{M}) \not \models L(\Phi) \sqsubseteq L(\Psi)$. Furthermore, since $\prec$ is reflexive and transitive, $L(\mathbb{M}) \models \{\circ() \sqsubseteq \hspace{1mm} \prec, \circ(\prec, \prec) \sqsubseteq \hspace{1mm} \prec\}$. Therefore $L(\mathcal{O})_\textsf{S4} \not \models L(\Phi) \sqsubseteq L(\Psi)$.
+\end{proof}
+
+\subsection{Converting Lewis Structures to Kripke Structures}
+
+Let $\mathcal{M}$ be an $\mathcal{L}[\prec]$-structure in which $\prec$ is reflexive and transitive. We need enough predecessors to be able to move one object to any of its successors while still mapping onto the entire domain. Form $\mathcal{M}^+$ with domain $M^+=M\times\mathbb N$. Write $x[k]$ for $(x,k)$ and identify $x[0]$ with the original $x$. The projection is $\pi(x[k])=x$. Pull back each atomic class and ordinary role along $\pi$, so that
+\[
+ u\in A^{\mathcal M^+}\iff\pi(u)\in A^{\mathcal M},
+ \qquad (u,v)\in r^{\mathcal M^+}\iff(\pi(u),\pi(v))\in r^{\mathcal M}.
+\]
+For the fresh role only, put
+\[
+ x[k]\prec^+ y[\ell]\quad\Longleftrightarrow\quad
+ (\ell=0\ \land\ x\prec y)\quad\text{or}\quad (0<\ell\le k\ \land\ x=y).
+\]
+Thus the new predecessors of $x$ lie on a chain below $x$ and see every original successor of $x$. For $a=x[k]$ put $a-n=x[k+n]$ for $n\ge 0$.
+
+\begin{lemma}\label{lem:preorder} $\prec^+$ is reflexive and transitive.
+\end{lemma}
+\begin{proof}
+At level zero reflexivity holds by hypothesis, and at positive levels it follows from $k\le k$. Every edge projects to a $\prec$-edge, using reflexivity for edges on one chain. For two consecutive edges ending at level zero, transitivity of the projected edges gives the required edge. If the final level is positive, all three points belong to one chain with nonincreasing positive indices, so the edge exists there as well.
+\end{proof}
+
+\begin{lemma}\label{lem:projection} For $u\in M^+$ and any $\mathcal L[\prec]$-term $\Phi$,
+$u\in\Phi^{\mathcal M^+}$ iff $\pi(u)\in\Phi^{\mathcal M}$.
+\end{lemma}
+\begin{proof}
+Induct on $\Phi$. Atomic classes are pulled back, and $\top,\bot,\sqcap$ commute with inverse images. For an existential restriction, every edge projects to an edge of the same role. Conversely, a successor $y$ of $\pi(u)$ lifts to the successor $y[0]$ of $u$, both for ordinary roles and for the fresh role. Apply the induction hypothesis at the successor.
+\end{proof}
+
+\begin{corollary}\label{cor:extension-inc} For $\Phi, \Psi \in \mathcal{L}[\prec]$: $\mathcal{M}^+ \models \Phi \sqsubseteq \Psi$ iff $\mathcal{M} \models \Phi \sqsubseteq \Psi$.
+\end{corollary}
+
+\begin{lemma}\label{lem:pullback} For $\overline r\in\mathcal R^*$ and $s\in\mathcal R$: $\mathcal{M}^+ \models \circ(\overline{r}) \sqsubseteq s$ iff $\mathcal{M} \models \circ(\overline{r}) \sqsubseteq s$.
+\end{lemma}
+\begin{proof} $\implies$ $\mathcal{M}^+$ is an extension of $\mathcal{M}$.
+
+$\impliedby$ Every path in the extended structure projects to a path in the original. If the original satisfies the inclusion, its projected endpoints form an $s$-edge, so the pullback definition gives an $s$-edge between the actual endpoints. For an empty chain the path consists of a single vertex, and the same argument gives the required self-loop.
+\end{proof}
+
+From now on write $\prec$ also for $\prec^+$ when the arguments lie in $M^+$. A \emph{counterpart assignment} is a surjective function $f: M^+ \rightarrow M^+$ such that $x \prec f(x)$ for all $x \in M^+$.
+
+\begin{lemma}\label{lem:composition} If $f$ and $g$ are counterpart assignments then $g \circ f$ is a counterpart assignment.
+\end{lemma}
+\begin{proof}
+Surjectivity is immediate. Let $x \in M^+$. Since $f$ and $g$ are counterpart assignments, $x \prec f(x)$ and $f(x) \prec g(f(x))$. Hence, by transitivity, $x \prec g(f(x)) = (g \circ f)(x)$.
+\end{proof}
+
+\begin{lemma}\label{lem:lift} For all $a, b \in M^+$: if $a \prec b$ then there exists a counterpart assignment $f$ such that $f(a) = b$.
+\end{lemma}
+\begin{proof}
+Let $a \prec b$. Given this choice of $a$ and $b$, the counterpart assignment $f$ is defined as follows:
+$$
+f(x) = \begin{cases}
+b \text{ if } x = a \\
+a-n \text{ if } x=a-(n+1) \text{ for some }n\ge0 \\
+x \text{ otherwise.}
+\end{cases}
+$$
+Each $a-n$, including $a$ itself, has preimage $a-(n+1)$. All points outside this chain are fixed. Thus $f$ is onto. Each shift follows a chain edge, using original reflexivity for the step from $x[1]$ to $x[0]$. The other required edges follow from $a\prec b$ and reflexivity.
+\end{proof}
+
+Given a counterpart assignment $f$, we define $f\left(\mathcal{M}^+\right)$ to be the $\mathcal{L}$-structure with the same domain $M^+$ as $\mathcal{M}^+$ such that
+\begin{align*}
+A^{f\left(\mathcal{M}^+\right)} &= \left\{x \in M^+: f(x) \in A^{\mathcal{M}^+}\right\} \\
+r^{f\left(\mathcal{M}^+\right)} &= \left\{ \langle x, y \rangle \in \left(M^+\right)^2: \langle f(x), f(y) \rangle \in r^{\mathcal{M}^+}\right\}
+\end{align*}
+Let $F$ be the set of counterpart assignments. We define $F\left(\mathcal{M}^+\right)$ to be the $\mathcal{L}[\Diamond]$-structure
+$$
+\left\langle \left\{ f\left(\mathcal{M}^+\right): f \in F \right\}, \{\langle f, (g \circ f) \rangle: g, f \in F \} \right\rangle
+$$
+with worlds indexed by the maps $f\in F$, even if two indices give the same local interpretation. The accessibility relation is well-defined by Lemma~\ref{lem:composition}.
+
+\begin{lemma}\label{lem:frame} $F\left(\mathcal{M}^+\right) \in \textsf{S4}$.
+\end{lemma}
+\begin{proof} Since $\prec$ is reflexive in $\mathcal{M}^+$, the identity function $id \in F$. Hence $f \prec (id \circ f) = f$. For transitivity, suppose $f \prec g \prec h$. Then $g = i \circ f$ and $h = j \circ g$ for some $i, j \in F$. But then $f \prec (j \circ i) \circ f = j \circ (i \circ f) = j \circ g = h$.
+\end{proof}
+
+\begin{lemma}\label{lem:truth} For $\Phi \in \mathcal{L}[\Diamond]$: $a \in \Phi^{f\left(\mathcal{M}^+\right)}$ iff $f(a) \in L(\Phi)^{\mathcal{M}^+}$.
+\end{lemma}
+
+\begin{proof} By induction on the construction of $\Phi$. The base cases are immediate.
+
+\underline{Induction Step for $\sqcap$}
+\begin{align*}
+a \in (\Phi \sqcap \Psi)^{f\left(\mathcal{M}^+\right)} &\iff a \in \Phi^{f\left(\mathcal{M}^+\right)} \text{ and } a \in \Psi^{f\left(\mathcal{M}^+\right)} \\
+&\iff f(a) \in L(\Phi)^{\mathcal{M}^+} \text{ and } f(a) \in L(\Psi)^{\mathcal{M}^+} \hspace{1mm} \text{(ind.\ hyp.)} \\
+&\iff f(a) \in (L(\Phi) \sqcap L(\Psi))^{\mathcal{M}^+} = L(\Phi \sqcap \Psi)^{\mathcal{M}^+}
+\end{align*}
+
+\underline{Induction Step for $\exists r$}
+\begin{align*}
+a \in (\exists r . \Phi)^{f\left(\mathcal{M}^+\right)} &\iff \langle a, b \rangle \in r^{f\left(\mathcal{M}^+\right)} \text{ for some } b \in \Phi^{f\left(\mathcal{M}^+\right)} \\
+&\iff \langle a, b \rangle \in r^{f\left(\mathcal{M}^+\right)} \text{ for some } f(b) \in L(\Phi)^{\mathcal{M}^+} \hspace{1mm} \text{(ind.\ hyp.)} \\
+&\iff \langle f(a), f(b) \rangle \in r^{\mathcal{M}^+} \text{ for some } f(b) \in L(\Phi)^{\mathcal{M}^+} \\
+&\iff \langle f(a), b^* \rangle \in r^{\mathcal{M}^+} \text{ for some } b^* \in L(\Phi)^{\mathcal{M}^+} \hspace{1mm} \text{($f$ is surjective)} \\
+&\iff f(a) \in (\exists r . L(\Phi))^{\mathcal{M}^+} = L(\exists r . \Phi)^{\mathcal{M}^+}
+\end{align*}
+
+\underline{Induction Step for $\Diamond$}
+\begin{align*}
+a \in (\Diamond \Phi)^{f\left(\mathcal{M}^+\right)} &\iff a \in \Phi^{(g \circ f)\left(\mathcal{M}^+\right)} \text{ for some } g \in F \\
+&\iff (g \circ f)(a) \in L(\Phi)^{\mathcal{M}^+} \text{ for some } g \in F \hspace{1mm} \text{(ind.\ hyp.)} \\
+&\iff g(f(a)) \in L(\Phi)^{\mathcal{M}^+} \text{ for some } g \in F \\
+&\iff b \in L(\Phi)^{\mathcal{M}^+} \text{ for some } f(a) \prec b \hspace{1mm} \text{(Lemma~\ref{lem:lift})} \\
+&\iff f(a) \in (\exists \hspace{-0.5mm} \prec \hspace{-0.5mm} . L(\Phi))^{\mathcal{M}^+} = L(\Diamond \Phi)^{\mathcal{M}^+}
+\end{align*}
+\end{proof}
+
+\begin{corollary}\label{cor:world-inc} For $\Phi, \Psi \in \mathcal{L}[\Diamond]$: $F\left(\mathcal{M}^+\right) \models \Phi \sqsubseteq \Psi$ iff $\mathcal{M} \models L(\Phi) \sqsubseteq L(\Psi)$.
+\end{corollary}
+\begin{proof} $\implies$ Suppose $\mathcal{M} \not \models L(\Phi) \sqsubseteq L(\Psi)$. Then, by Corollary~\ref{cor:extension-inc}, $\mathcal{M}^+ \not \models L(\Phi) \sqsubseteq L(\Psi)$. So there exists $a \in L(\Phi)^{\mathcal{M}^+}$ such that $a \not \in L(\Psi)^{\mathcal{M}^+}$. Since the identity function $id \in F$, Lemma~\ref{lem:truth} entails $a \in \Phi^{id\left(\mathcal{M}^+\right)}$ but $a \not \in \Psi^{id\left(\mathcal{M}^+\right)}$. So $F\left(\mathcal{M}^+\right) \not \models \Phi \sqsubseteq \Psi$.
+
+$\impliedby$ Suppose $F\left(\mathcal{M}^+\right) \not \models \Phi \sqsubseteq \Psi$. Then there exists $a \in \Phi^{f\left(\mathcal{M}^+\right)}$ such that $a \not \in \Psi^{f\left(\mathcal{M}^+\right)}$. So, by Lemma~\ref{lem:truth}, $f(a) \in L(\Phi)^{\mathcal{M}^+}$ but $f(a) \not \in L(\Psi)^{\mathcal{M}^+}$. Hence $\mathcal{M}^+ \not \models L(\Phi) \sqsubseteq L(\Psi)$. Then, by Corollary~\ref{cor:extension-inc}, $\mathcal{M} \not \models L(\Phi) \sqsubseteq L(\Psi)$.
+\end{proof}
+
+\begin{lemma}\label{lem:world-roles} For $\overline r\in\mathcal R^*$ and $s\in\mathcal R$: $F\left(\mathcal{M}^+\right) \models \circ(\overline{r}) \sqsubseteq s$ iff $\mathcal{M}^+ \models \circ(\overline{r}) \sqsubseteq s$.
+\end{lemma}
+\begin{proof}
+
+$\implies$ This follows from $id \in F$.
+
+$\impliedby$ Suppose $F\left(\mathcal{M}^+\right) \not \models \circ(\overline{r}) \sqsubseteq s$. Then there exists $f \in F$ such that $\langle a, b \rangle \in \circ\left(\overline{r}^{f\left(\mathcal{M}^+\right)}\right)$ but $\langle a, b \rangle \not \in s^{f\left(\mathcal{M}^+\right)}$. Hence $\langle f(a), f(b) \rangle \in \circ\left(\overline{r}^{\mathcal{M}^+}\right)$ but $\langle f(a), f(b) \rangle \not \in s^{\mathcal{M}^+}$. So $\mathcal{M}^+ \not \models \circ(\overline{r}) \sqsubseteq s$.
+\end{proof}
+
+\begin{corollary}\label{cor:modal-roles} For $\overline r\in\mathcal R^*$ and $s\in\mathcal R$: $F\left(\mathcal{M}^+\right) \models \circ(\overline{r}) \sqsubseteq s$ iff $\mathcal{M} \models \circ(\overline{r}) \sqsubseteq s$.
+\end{corollary}
+\begin{proof}
+Immediate from Lemma~\ref{lem:pullback} and Lemma~\ref{lem:world-roles}.
+\end{proof}
+
+\begin{corollary}\label{cor:backward} If $\mathcal{O} \models_\textsf{S4} \Phi \sqsubseteq \Psi$ then $L(\mathcal{O})_\textsf{S4} \models L(\Phi) \sqsubseteq L(\Psi)$.
+\end{corollary}
+\begin{proof}
+Suppose $L(\mathcal{O})_\textsf{S4} \not \models L(\Phi) \sqsubseteq L(\Psi)$. Then there exists an $\mathcal{L}[\prec]$-structure $\mathcal{M}$ such that $\mathcal{M} \models L(\mathcal{O})_\textsf{S4}$ but $\mathcal{M} \not \models L(\Phi) \sqsubseteq L(\Psi)$. Since $\prec$ is reflexive and transitive in $\mathcal{M}$, the extension $\mathcal{M}^+$ of $\mathcal{M}$ is well-defined. By Corollary~\ref{cor:world-inc} and Corollary~\ref{cor:modal-roles}, $F\left(\mathcal{M}^+\right) \models \mathcal{O}$ but $F\left(\mathcal{M}^+\right) \not \models \Phi \sqsubseteq \Psi$. By Lemma~\ref{lem:frame}, $F\left(\mathcal{M}^+\right) \in \textsf{S4}$. So $\mathcal{O} \not \models_\textsf{S4} \Phi \sqsubseteq \Psi$.
+\end{proof}
+
+\subsection{Cost of the translation}
+
+\begin{theorem} Subsumption and classification in $\mathcal{EL}^+_\bot[\Diamond]$ over \textsf{S4} are solvable in polynomial time.
+\end{theorem}
+\begin{proof}
+By Corollaries~\ref{cor:forward} and~\ref{cor:backward},
+\[
+  \mathcal O\models_{\mathsf{S4}}\Phi\sqsubseteq\Psi
+  \quad\Longleftrightarrow\quad
+  L(\mathcal O)_{\mathsf{S4}}\models L(\Phi)\sqsubseteq L(\Psi).
+\]
+The translation replaces each possibility by one existential node and leaves atomic classes unchanged. The fresh role's reflexivity and transitivity axioms add one and three symbols respectively. Thus $\#L(\mathcal O)_{\mathsf{S4}}=\#\mathcal O+4$ and the translated query has unchanged size. The translation takes linear time. Ordinary subsumption and classification now give both bounds \cite{envelope,further}.
+\end{proof}
+
+Thus one ordinary classification suffices for this fragment, and translated inputs within the supported language of a classifier such as ELK can be passed to it directly \cite{elk}. For the full profile, we use ordinary consistency tests at several worlds.
+
+\section{A reduction for the full OWL 2 EL profile}\label{sec:profile}
+
+Let $\mathcal O$ be a finite OWL~2~EL axiom closure, with the additional production
+\[
+                   C ::= \cdots \mid \Diamond C .
+\]
+This production applies wherever a class expression is permitted, including in a class assertion, a property domain or range, and the class expression of a key. We retain the profile grammar and global restrictions and specify below how we apply the range condition on the last property of a chain \cite[\S2.2]{profiles}. Use OWL structural equivalence when checking that condition, extending it to $\Diamond C$ by comparing its operands. Axiom annotations and declarations keep their usual logical status. We use the standard OWL~2~EL datatypes and literal interpretations.
+
+At each world $w$, use the OWL~2 Direct Semantics \cite{direct} on a nonempty object domain $\Delta_w$. Classes, object properties and data properties can vary with $w$. Worlds share a data domain and datatype map. Individual names are rigid and total, so $a$ denotes one object $a^*$ in every $\Delta_w$, and $\{a\}^w=\{a^*\}$. Distinct names may denote the same object. The built-in universal object property $U$ denotes $\Delta_w^2$ at $w$. The modal clause is
+\[
+ x\in(\Diamond C)^w\quad\Longleftrightarrow\quad
+ x\in\Delta_w\ \text{and some }v\text{ with }w\preceq v
+ \text{ satisfies }x\in C^v .
+\]
+The relation $\preceq$ is reflexive and transitive. Axioms, including assertions and keys, hold at every world. We decide $A\sqsubseteq B$ for arbitrary class expressions $A,B$ well formed with the ontology. In particular, any self restriction in the query must use a simple role. Input size counts the finite axiom closure, signature and query, with resolved names and decoded literal values. The hierarchy uses the requested atomic class names.
+
+\paragraph{Range inheritance.}
+The chain condition of \cite[\S2.2.6]{profiles} says that if $r_1\circ\cdots\circ r_k\sqsubseteq s$ for $k\ge 2$, then every range imposed on $s$ must also be imposed on $r_k$. A range is imposed directly or by following zero or more single-property subproperty axioms to a declared range. We distinguish two ways of applying this syntactic test.
+\begin{itemize}
+\item The \emph{literal check} follows only explicit \textsf{SubObjectPropertyOf} steps in the axiom closure.
+\item The \emph{expanded check} first treats each \textsf{EquivalentObjectProperties} list as mutual single-property inclusions. This is the form of range inheritance used by the ordinary completion argument below \cite[\S3]{further}.
+\end{itemize}
+For both readings we apply the OWL simplicity and hierarchy restrictions with every pair of equivalent properties linked in both directions \cite[\S11]{syntax}. Expansion preserves the interpretation of the role axioms \cite[\S9.2.2]{syntax}. It can change the outcome of the syntactic check. In particular, expanding an equivalence can reveal a range on the head of a chain.
+
+\begin{theorem}\label{thm:profile}
+For the full syntax, deciding $\mathcal O\models_{\mathsf{S4}} A\sqsubseteq B$ reduces in polynomial time to polynomially many ordinary consistency queries of polynomial size. The reduction preserves each of the two range checks. On inputs passing the expanded check, subsumption is $\mathsf P$-complete in combined complexity, already for atomic queries, and classification takes polynomial time.
+\end{theorem}
+
+\begin{proposition}\label{prop:alias}
+With only the literal check, subsumption is $\mathsf{EXPTIME}$-hard even for modal-free ontologies.
+\end{proposition}
+\begin{proof}
+The Horn-$\mathcal{ALC}$ hardness construction of Kr\"otzsch, Rudolph and Hitzler \cite[\S6.2, Fig.~15]{horn} uses $\mathcal{EL}$ inclusions and inclusions $C\sqsubseteq\forall r.B$. For each of the latter introduce fresh roles $h,q,q'$ and use
+\[
+ C\sqsubseteq\exists h.\mathsf{Self},\quad
+ h\circ r\sqsubseteq q,\quad q\equiv q',\quad
+ \mathsf{range}(q',B).
+\]
+Here $q\equiv q'$ is a single equivalence axiom, and $\exists h.\mathsf{Self}$ denotes the class of objects with an $h$-loop. The self role $h$ is simple, the chain is regular (put $h,r$ below $q,q'$), and the literal check sees no imposed range on $q$. Yet any $C$-object has an $h$-loop, so each of its $r$-successors is a $q'$-target and lies in $B$. Conversely, in any model of the original inclusion take $h$ to be identity on $C$ and set $q=q'=h\circ r$. This preserves the old signature and proves the reduction. Each replacement has its own fresh roles, and the construction has polynomial size. A single reflexive world suffices to lift any ordinary countermodel.
+
+The expanded check detects the missing range on $r$. This is why the treatment of equivalence matters when using the complexity table in \cite[\S5]{profiles}.
+\end{proof}
+
+To see the obstruction to the earlier translation, consider the valid inclusion
+$\Diamond\{a\}\sqsubseteq\{a\}$. Its putative translation fails on the two-point preorder $u\preceq v$ with $a$ denoting $v$ and $u\ne v$. Conversely, putting one copy of $a$ in the disjoint union for each world destroys the singleton interpretation. We will instead build a tree of worlds in which a parent and child share the named objects and the object for which the child witnesses a possibility.
+
+\subsection{Local consistency tests}
+
+First normalize the input. Express an assertion at $a$ by a subclass axiom with left side $\{a\}$, and a forbidden assertion by disjointness from $\{a\}$. Use singleton fillers for has-value restrictions. Split class equivalence into inclusions, disjointness into pairwise inclusions to bottom, and (in)equality into inclusions or disjointness between singletons. Domains become inclusions with an existential on the left. Keep object ranges, chains, object property equivalences and keys explicit. The top data property occurs only as a superproperty of tautological inclusions, which can be discarded \cite[\S11.2]{syntax}.
+
+Process acyclic datatype definitions in dependency order. Represent each data range by the set of primitive and singleton leaves whose intersection it denotes. Take unions of these sets at intersection nodes and reuse previously computed sets at references. With $\ell$ distinct decoded literal values this gives at most $19+\ell$ leaves per range \cite[\S2.2.1]{profiles}. This avoids repeated expansion of shared definitions. Order unordered operands consistently so that structurally equal inputs have identical translations.
+
+List the $m$ occurrences of modal subexpressions in the normalized ontology and query, including nested occurrences. For each $\Diamond C_i$ reserve a fresh class $P_i$. Write $C^\circ$ for the result of replacing each outermost modal subexpression by its proxy, always using the first slot with the same filler. Put $D_i=C_i^\circ$ for every slot, including repeats. Counting repeated slots is convenient for bounds. They may also be coalesced. The common local ontology initially contains the flattened input axioms and
+\[
+                         D_i\sqsubseteq P_i \qquad(1\le i\le m).
+\]
+These inclusions express reflexivity. Reusing the same name at all occurrences preserves matching range expressions in the profile's chain restriction.
+
+Let $N$ be the set of individual names in the input. We use a \emph{pointed} local test, i.e., an ordinary interpretation with one distinguished object $p$. Its purpose is to test the following possible worlds.
+\begin{itemize}
+\item The root test requires $p\in A^\circ$ and $p\notin B^\circ$.
+\item For every $i$ there is a test $(i,*)$ requiring $p\in D_i$, and a test $(i,a)$ for each $a\in N$ requiring $p\in D_i$ and $p=a$. The symbol $*$ puts no condition on equality with a named individual.
+\end{itemize}
+The common ontology applies in every test. A test's requirement on $p$ applies only in that test. Write
+\[
+         G_{i,*}=P_i,\qquad G_{i,a}=P_i\sqcap\{a\}.
+\]
+In a parent world, an instance $x$ of $G_{i,t}$ requires a successor at which $x$ can serve as the point of test $(i,t)$.
+
+All local queries reduce to ordinary consistency. Introduce a fresh class $M$ with $\top\sqsubseteq\exists U.M$. Impose $C(p)$ by $M\sqsubseteq C$, its denial by $M\sqcap C\sqsubseteq\bot$, and $p=a$ by $M\sqsubseteq\{a\}$. We can select any member of $M$ as the point. Conversely, interpret $M$ by the singleton of any suitable point. No new individual name is needed, so the marker does not add an object to $\mathsf{NAMED}$ for keys.
+
+For a positive observation, add its denial and test for inconsistency. The following class expressions evaluated at $p$ encode all observations.
+\[
+\begin{array}{c|ccccc}
+\text{observation}&P_j(p)&p=b&P_j(b)&G_{i,t}\ne\varnothing&a=b\\
+\hline
+\text{class at }p&P_j&\{b\}&\exists U.(\{b\}\sqcap P_j)&\exists U.G_{i,t}&
+\exists U.(\{a\}\sqcap\{b\})
+\end{array}
+\]
+The last three conditions are independent of the choice of point since $U$ relates all local objects.
+
+\subsection{Saturation}
+
+Activate the root test unconditionally. Repeat the following operations until a test fails or nothing changes. Entailment in an active test refers to its pointed local models with the current common ontology.
+\begin{enumerate}
+\item If an active test is inconsistent, report subsumption. If an active test entails $G_{i,t}\ne\varnothing$, activate $(i,t)$.
+\item If an active test entails $a=b$ for $a,b\in N$, add $\{a\}\sqsubseteq\{b\}$ to the common ontology. This asserts equality because both classes are singletons.
+\item For each active successor test $(i,t)$, add the indicated inclusions to the common ontology whenever its local test entails the observation in the left column.
+\[
+\begin{array}{c@{\qquad}l}
+\text{observation in the successor} & \text{inclusion in each parent}\\[2pt]
+P_j(p) & G_{i,t}\sqsubseteq P_j\\
+p=b    & G_{i,t}\sqsubseteq\{b\}\\
+P_j(b) & G_{i,t}\sqsubseteq \exists U.(\{b\}\sqcap P_j) .
+\end{array}
+\]
+\end{enumerate}
+At a consistent fixed point report non-subsumption. The last row matters even when the point is distinct from $b$. For example, suppose $A\sqsubseteq\Diamond C$ and $C\sqsubseteq\exists r.(\{b\}\sqcap H)$. At a world containing an $A$, some accessible world has $H(b)$. Hence $b$ satisfies $\Diamond H$ at the original world. Adding $\exists U.(\{b\}\sqcap\Diamond H)\sqsubseteq B$ therefore entails $A\sqsubseteq B$. A procedure that returned facts only about the point would miss the inference about $b$.
+
+A key can return a stronger conclusion. Suppose $D$ has a key consisting of the data property $d$ and both $a$ and $b$ have the same literal value $7$ for $d$. Add
+\[
+ \{a\}\sqsubseteq\Diamond C,\qquad C\sqsubseteq D,\qquad
+ C\sqsubseteq\exists r.(\{b\}\sqcap D).
+\]
+The test for $C$ with point $a$ must be active. At its world both named objects belong to $D$, so the key yields $a=b$. The second saturation operation makes this equality available in the root as well. If the ontology also asserts that $a$ and $b$ are different, the root fails.
+
+\begin{lemma}\label{lem:sound}
+If saturation reports subsumption, the queried inclusion holds.
+\end{lemma}
+\begin{proof}
+Fix a modal countermodel and a root world with a counterexample $p$. At each world expand the local interpretation by $P_j=(\Diamond C_j)^w$. Induction on class expressions gives $C^\circ=C$ in this expansion, as extensions at the same world. We maintain that all common axioms hold at every world and that each active test has at least one realization in the countermodel. Initially these follow from reflexivity and the choice of root.
+
+If a realized test entails nonemptiness of $G_{i,t}$, an instance has a successor realizing $(i,t)$ on that very object. An equality of names in a realized test holds everywhere by rigidity. For the last operation, take any world and any $x\in G_{i,t}$ there. Some accessible world realizes the successor test with point $x$. If this forces $p=b$, then $x=b^*$ already in the parent. If it forces $P_j$ on $x$ or on $b^*$, transitivity gives $P_j$ on the same object in the parent. Both objects involved in these respective inferences exist there. This proves all three inclusions and maintains the invariants. An active test can therefore never fail in the presence of a countermodel.
+\end{proof}
+
+\subsection{Joining the local models}
+
+The model construction uses one elementary fact about ordinary EL tests. For a consistent test and a finite list of positive observations of the five forms
+\[
+  G_{i,t}\ne\varnothing,\qquad P_j(p),\qquad P_j(b),\qquad
+  p=b,\qquad a=b,
+\]
+there is a pointed model making exactly the entailed observations on the list true. Lemma~\ref{lem:product} proves this simultaneously for the full datatype and key semantics. Separate countermodels for individual observations would be insufficient here.
+
+\begin{lemma}\label{lem:complete}
+A consistent fixed point yields a modal countermodel.
+\end{lemma}
+\begin{proof}
+For each active test $s$, choose a pointed model $I_s,p_s$ as above for the entire list of observations over the finite input. All these models have the same equality pattern on $N$ because any equality true in one is entailed in that test and has been added to the common ontology. Identify the named elements with the corresponding equivalence classes of names. Lemma~\ref{lem:product} allows us to use the same data domain throughout.
+
+Start a tree with a copy of the root model. At a node $w$, for every $x\in P_i^w$, attach a child as follows. If $x$ is the denotation of some $a\in N$, take a fresh copy of $I_{i,a}$, choosing any such $a$. Otherwise take a fresh copy of $I_{i,*}$. The selected test is active because $G_{i,t}$ is nonempty at $w$, so the corresponding observation was entailed in its test. Identify the child's point with $x$ and keep the names fixed. In the unnamed case the point in $I_{i,*}$ must also be unnamed. If it equalled $b$, the observation $p=b$ would have been entailed, forcing $P_i\sqsubseteq\{b\}$ in the parent. In the named case $p=a$ was prescribed. These identifications thus leave each local model isomorphic to its original. Give every other unnamed object an identity fresh along this branch. Incomparable branches may reuse identities because no accessibility edge connects them. Repeat at every finite depth. Use the reflexive ancestor relation for accessibility, so every descendant is accessible.
+
+For a parent $w$ and child $v$, each shared object $y$ satisfies
+\[
+                         y\in P_j^v\quad\Longrightarrow\quad y\in P_j^w .
+\]
+Indeed $y$ is the point carried on the edge, or is named, or both. In the first case $P_j(p)$ is an entailed observation of the child's test and the first row of the table applies. In the named case the last row applies, since the parent has the instance $x$ of the guard. Further, if an object occurs at an ancestor and a descendant, it occurs at every intervening node. This is immediate for names. Along a branch an unnamed object first appears at one node and can reappear below a node only by being carried to a child. Thus the displayed implication holds across any finite ancestor path on which the two endpoints share $y$.
+
+This gives the following characterization at every node of the tree.
+\[
+ x\in P_i^w
+ \quad\Longleftrightarrow\quad
+ x\in\Delta_w\ \text{and}\ x\in D_i^v\text{ at some descendant }v
+ \text{ (possibly }w\text{)}.
+\]
+For the forward implication use the attached child with point $x\in D_i$. For the reverse implication use $D_i\sqsubseteq P_i$ at $v$ and propagate $P_i$ back along the path. Induction on modal nesting depth now shows that each proxy interprets its original modal subexpression. Every ordinary constructor between modal subexpressions has its Direct Semantics at the given node, so every flattened axiom recovers the original axiom there. In particular each key is evaluated just on that local interpretation. The root still realizes $A$ and omits $B$ on its point, giving the required countermodel.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:profile}]
+Put $n=|N|$. Count one fact per activation, equality and transfer entry, and one for a clash. The numbers of tests and possible facts are respectively
+\[
+ T=1+m(1+n),\qquad F=1+T+n^2+m(1+n)(m+n+mn).
+\]
+For an explicit bound, start with an empty fact list and make root activation unconditional. Scan the outstanding facts, add the first derivable one and remove it from the outstanding list. Stop if none is derivable or the list is exhausted. A clash may be reported as soon as it is recorded. There are at most $F$ scans, each considering at most $F$ facts with at most $T$ consistency calls per fact. This gives $F^2T$ calls, or $k^2F^2T$ for classification over $k$ names with the ontology's modal table shared across atomic queries.
+
+Normalization is polynomial by the leaf bound and pairwise expansion above. Each query contains the flattened axioms, $m$ reflexivity inclusions, at most $F$ common facts and a constant number of marker axioms. Each filler is bounded by the normalized input size. The scans, lookup of equal fillers and construction of these queries all take polynomial time apart from the calls themselves.
+
+The generated inclusions use ordinary constructors and preserve all self-role restrictions. No role hierarchy changes. Ranges are translated by the same function wherever they occur. Thus any required match between a chain head and its last role remains a match, both before and after expanding property equivalences. Lemmas~\ref{lem:sound} and~\ref{lem:complete} prove the reduction. Lemma~\ref{lem:ordinary} below supplies the polynomial cost per call under the expanded check.
+
+For hardness, reduce the monotone circuit value problem \cite{circuit}. Use a class per gate. Put a fresh start class below every true input, each input of an OR gate below its output, and the intersection of the two inputs of an AND gate below its output. The start class is below the output exactly for a true circuit, as witnessed in the false case by a one-object model interpreting just the true gates and the start class as nonempty. This logspace reduction uses no role axioms. Any ordinary countermodel gives a one-world reflexive countermodel, and any world witnessing failure yields an ordinary countermodel. More generally, fresh classes $X,Y$ and the two inclusions $X\sqsubseteq A$, $B\sqsubseteq Y$ reduce $A\sqsubseteq B$ to $X\sqsubseteq Y$. A countermodel extends by interpreting $X$ as $A$ and $Y$ as $B$, and any counterexample to $X\sqsubseteq Y$ is one to $A\sqsubseteq B$.
+\end{proof}
+
+The varying-domain convention affects entailment even with a single rigid name. For example, let $\{a\}\sqsubseteq\Diamond K$ and $\exists U.(\{a\}\sqcap K)\sqsubseteq\{a\}$. A world where $a$ realizes $K$ has domain $\{a^*\}$. With constant object domains these axioms entail $\top\sqsubseteq\{a\}$. Under the semantics of Theorem~\ref{thm:profile} the root can contain an additional object. Give the root a singleton successor where $a$ alone realizes $K$ and take the reflexive closure of this two-world chain. The inclusion therefore separates the two domain conventions. A related nominal hardness result for standpoint $\mathcal{EL}$ uses a global standpoint and box axioms enforcing rigidity of concept names \cite[\S4.3]{standpoint}. Our operator expresses existential reachability and our atomic classes may vary freely.
+
+\begin{corollary}
+The reduction and the complexity bound under the expanded check also hold if a specified subset $R\subseteq N$ of individual names is rigid and the remaining names have a world-dependent denotation.
+\end{corollary}
+\begin{proof}
+Keep every input name in each local OWL ontology, including in the evaluation of keys. Use only $R$ for indexing successor tests, transferring named observations and propagating equalities between worlds. In the tree construction fix the denotations of $R$ and carry the point on each edge. Transport the denotation of every other name with its local model by the same object renaming used for that copy. Such a name may denote the point or a rigidly named object at that world. Every object shared across an edge is still the point or the denotation of a rigid name, which is exactly the condition used in the backward propagation proof. The modal-free one-world lower bound applies to every choice of $R$.
+\end{proof}
+
+\subsection{Simultaneous local observations}\label{sec:product}
+
+\begin{lemma}\label{lem:product}
+Let $T$ be one of the consistent pointed OWL~2~EL tests above. For any finite list of the positive observations used in saturation, $T$ has a pointed model in which an observation on the list is true if and only if $T$ entails it. All such models can use a common data domain.
+\end{lemma}
+\begin{proof}
+Start with any model of the test. For each observation that is not entailed, choose a separate model falsifying it. It suffices to combine two pointed models so that each observation holds exactly when it holds in both. Iterating this operation gives the desired model.
+
+Use the Cartesian product of the two object domains. Pair the points and the denotations of each name. Interpret atomic classes and object properties coordinatewise. Take $\mathsf{NAMED}$ in the product to consist of the tuples denoted by names. Each factor can use the corresponding minimum set because decreasing $\mathsf{NAMED}$ to that set only weakens key antecedents \cite[\S\S2.2, 2.3.5]{direct}. For a nominal, coordinatewise membership is exactly equality to the named pair. A self restriction holds when both coordinate edges are loops. Existential object witnesses can be paired, including for $U$.
+
+\paragraph{Exact datatype memberships.}
+A pair of OWL integers is not itself an integer. To encode data witnesses, use the profile's primitive ranges \cite[\S2.2.1]{profiles} and their value spaces \cite[\S4]{syntax}. Within the numeric family they form the inclusion chain
+\[
+ \textsf{nonNegativeInteger}\subset\textsf{integer}\subset
+ \textsf{decimal}\subset\textsf{rational}\subset\textsf{real}.
+\]
+Within the string family the chain, in increasing order, is
+$\textsf{NCName}$, $\textsf{Name}$, $\textsf{NMTOKEN}$, $\textsf{token}$,
+$\textsf{normalizedString}$, $\textsf{string}$, $\textsf{PlainLiteral}$.
+The time family has $\textsf{dateTimeStamp}\subset\textsf{dateTime}$.
+The two binary datatypes, the IRI datatype and the XML literal datatype have separate value spaces. Each level in these families has infinitely many values outside its proper lower levels. For example, strings containing an internal space distinguish tokens from name tokens, and language-tagged values distinguish plain literals from strings. Above these families, $\textsf{rdfs:Literal}$ denotes the whole data domain, which may include countably many fresh values outside all the listed families.
+
+A value's \emph{exact type} is its least level in one family, or just $\mathsf{rdfs{:}Literal}$ if it belongs to none. Two values have as common type the larger of their two levels in the same family, or just $\mathsf{rdfs{:}Literal}$ otherwise. A primitive test holds of this type precisely when it holds of both values. We can always use one data domain with an infinite supply of every exact type. Enlarge a smaller domain by unused values if necessary. Existing property edges are unchanged and there is no test on the top data property after normalization.
+
+\paragraph{Finite witness pools.}
+In each factor, for each object $x$, choose one witness for each true data existential at $x$ from the finite list of subexpressions of the test and observations. These include all has-value restrictions in their singleton form. Call the resulting finite set $V_x$. At every named subject use the union of the pools of \emph{all} named subjects in that factor. This convention allows two subjects of a key to use the same encoding.
+
+For an object pair $z=(x,y)$ encode $V_x\times V_y$ injectively into the common data domain by $e_z$. Send each pair $(d,d)$ of a mentioned literal value to $d$ itself. Give each other pair a distinct fresh value of its common exact type, avoiding all mentioned values. Use the same encoding for all named pairs, whose pools coincide. Primitive membership and singleton membership are then both exact, and induction on intersections gives, for each relevant data range $D$,
+\[
+ e_z(d_1,d_2)\in D \quad\Longleftrightarrow\quad d_1\in D\ \land\ d_2\in D .
+\]
+This also explains why the choice of common data domain is immaterial. To move one factor to another domain agreeing on the types of decoded literals, use the same pools and inject each pool into the new domain, preserving exact types and literal identities. Again use one injection for the named subjects.
+
+Give $z$ a data edge to $e_z(d_1,d_2)$ for a property exactly when both coordinate edges for that property exist and the pair belongs to its pool. Every required data witness can be paired, and every encoded witness projects. Subproperties and ranges are respected. Functionality follows from coordinate functionality and the use of one encoding per subject. In a key, a shared encoded value at two named subjects decodes to the same pair by the common injection. A named object witness projects to a named witness in each factor. Thus a product key forces equality in both coordinates.
+
+Induction on the class expressions in the test and observations now gives coordinatewise membership. It follows that inclusions, ranges, positive seeds and denials hold. Role chains project to paths in each factor, which proves the remaining role axioms. The point therefore satisfies the test, and the class expression for each observation holds there exactly when it holds at both factor points.
+\end{proof}
+
+\subsection{The cost of ordinary consistency}\label{sec:ordinary}
+
+\begin{lemma}\label{lem:ordinary}
+Ordinary consistency for the normalized tests passing the expanded range check is decidable in polynomial time.
+\end{lemma}
+\begin{proof}
+We give the completion argument to specify exactly where ranges, self restrictions and keys enter the bound. Expand property equivalences as above. Write $R(r)$ for the set of ranges declared on $r$ or on any role reachable from $r$ by single-role inclusions. Thus $R(s)\subseteq R(r_k)$ for each chain $r_1\circ\cdots\circ r_k\sqsubseteq s$ of length at least two. Reflexivity is handled separately and transitivity is the chain $s\circ s\sqsubseteq s$.
+
+\paragraph{Nodes and their meaning.}
+Use a node for $\top$, a node for each individual name $a$ with type $\{a\}$, and a node for each object existential $\exists r.C$ whose type in an interpretation $I$ has extension
+\[
+                \tau_u^I=C^I\cap\bigcap_{D\in R(r)}D^I .
+\]
+Here a type $\tau_u$ describes a set of objects, possibly containing several witnesses. The first two kinds of nodes are active initially. Activate an existential node only when its restriction is required at an active node. At activation label the node with $\top$ and the constituents of its type. Maintain the following invariants in every model of the test.
+\begin{itemize}
+\item An active type is nonempty. A label $C$ at $u$ means $\tau_u\subseteq C$ in the model.
+\item An edge $r(u,v)$ means that \emph{each} member of $\tau_u$ has some $r$-successor in $\tau_v$. A separate loop mark for $r$ at $u$ means every member is related to itself.
+\item Merged nodes have equal singleton types in every model, in the sense that their extensions are the same singleton. All facts are shared after merging.
+\end{itemize}
+
+\paragraph{Object rules.}
+Apply inclusions to labels and decompose and introduce conjunctions using the subexpressions of the test. Given a label $\exists r.C$, activate its node $v$ and add $r(u,v)$. Conversely any edge to a node labelled $C$ gives the corresponding existential label when present in the vocabulary. Merge a node labelled $\{a\}$ with the node for $a$. Insert universal edges between all active nodes. Close edges under single-role inclusions and chain composition. Introduce loop marks for reflexivity and required self restrictions, propagate them up the single-role hierarchy, and turn a mark into a diagonal edge and any matching self label. A diagonal edge at any node containing a name gives a loop mark there.
+
+For every edge $r(u,v)$ add $R(r)$ to the labels of $v$. This step requires care because an edge alone guarantees only some successor in the target type. For an existential edge the ranges hold by the definition of the target. For a universal edge every target is reached, and for a marked loop every member is its own target. For a single-role inclusion use inheritance from the subrole. For a chain use $R(s)\subseteq R(r_k)$ and the last edge. Merging preserves these facts. This proves the range invariant by induction on edge generation. All other object rules preserve the stated meanings directly, using nonemptiness for the nominal merge.
+
+\paragraph{Data and keys.}
+For each required data existential at a node, introduce one witness record for that restriction and node. It requires a value in the specified range, connected by the specified property. Close its properties under inclusions and add their range requirements. At the same subject merge records sharing a functional property or forced to the same literal, combining all requirements. Reapply these rules after subject merges. For each member of the node's type there must exist a value meeting all requirements of each record. Functionality and singleton equality justify the merges.
+
+Check the intersection of a record's ranges. A singleton fixes the value, which must satisfy every requirement. Without a singleton, nontrivial primitive constraints must lie in one family, and the narrowest required level gives the least type, using the whole domain if unconstrained. Add each relevant data existential label whose property is recorded and whose range is implied by these constraints. A fresh value of the least type avoids all input literals and satisfies exactly the implied range tests. A fixed literal is tested by its actual type and identity.
+
+Apply each key to pairs of nodes denoted by names and labelled with its class. Merge the subjects if each listed object property has a common named target and each listed data property has a common required literal value. These conditions force equality under the Direct Semantics \cite[\S2.3.5]{direct}. Report inconsistency for a bottom label, an edge of a bottom property or an impossible data record. By the invariants each such clash precludes a model.
+
+\paragraph{Realizing a closed table.}
+In the absence of a clash, take the quotient by all node merges. Use one object for each node containing a name and two distinct copies of every other active node. Interpret $\mathsf{NAMED}$ by exactly the named objects. Read atomic classes from labels. Realize each recorded object edge by all pairs of copies of its endpoints, with one exception. For a simple role on a diagonal edge without a loop mark, use only the two off-diagonal pairs. There are two copies in this case, so every required successor still exists. Each simple superrole of a simple role inherits all its loop marks, and a non-simple role has no simple superrole. The universal role and every head of a chain of length at least two are non-simple \cite[\S11]{syntax}. Consequently all inclusions and chains hold, and simple-role loops occur exactly where marked.
+
+Realize each record at each copy by its fixed literal or by a separate fresh value of its least type, adding precisely its recorded property edges. This respects functionality. Distinct named subjects can share a data value only through a common literal, and common named object targets are recorded in the table. Thus every key antecedent for distinct named subjects would already have caused a merge. Induction on subexpressions now equates membership with labelling, using the two directions of the constructor rules, the loop marks and the exact data tests. All class inclusions and ranges hold, so this is a model.
+
+\paragraph{Cost.}
+There are linearly many initial node slots and polynomially many labels, edges, marks and record slots. Use only one record slot per original node and data existential, retaining previous records through merges. Each merge reduces the number of current representatives, and between merges a changing scan adds a fact or activates a slot. Each scan is polynomial. In particular, compute the relation for a chain by successive binary relation compositions, and check a key one property at a time for each pair of named subjects. No enumeration of tuples of key values or of paths of the given length is needed.
+\end{proof}
+
+\subsection{Scope of the Lean verification}\label{sec:lean}
+
+The accompanying Lean development formalizes the reduction of Section~\ref{sec:profile}. Its input is the finite, decoded abstract syntax. Datatype compilation is checked separately by \texttt{range\_compile}. The theorem \texttt{full\_profile\_ordinary} assumes an ordinary procedure correct on the exported queries for every fact list of length at most $F$. Under this hypothesis it proves that the answer is true exactly when no modal countermodel exists. Neither the correctness equivalence nor the bounds on calls require a range check. The separate preservation results show how each range condition carries over to the local tests.
+
+More explicitly, let $s$ be the structural input size measured by \texttt{OWLSource.nodes} after datatype compilation. Put $b=s+2s(s+1)^2(2s+13)$, and let $F_b,T_b$ be $F,T$ with both $m,n$ replaced by $b$. Lean bounds the number of calls by $F_b^2T_b$ and the structural size of each exported query by
+\[
+                    (2b+F_b+4)(b+14).
+\]
+These are upper bounds on syntax and calls. The separate paper arguments cover the nominal-free translation in Section~\ref{sec:counterpart}, the ordinary procedure in Lemma~\ref{lem:ordinary}, and the complexity reductions from published hard problems. Lean checks the local encoding in Proposition~\ref{prop:alias}, the one-world embedding and the reduction to atomic queries. Parsing, input profile validation, the identification of concrete datatype value spaces with exact types, and machine running times are outside the formalization.
+
+\begin{thebibliography}{99}
+\bibitem{envelope}
+F.~Baader, S.~Brandt and C.~Lutz.
+\href{https://ijcai.org/proceedings/2005/15}{Pushing the $\mathcal{EL}$ envelope}.
+IJCAI, 2005.
+\bibitem{further}
+F.~Baader, S.~Brandt and C.~Lutz.
+\href{https://ceur-ws.org/Vol-496/owled2008dc_paper_3.pdf}{Pushing the $\mathcal{EL}$ envelope further}.
+OWLED, 2008.
+\bibitem{horn}
+M.~Kr\"otzsch, S.~Rudolph and P.~Hitzler.
+\href{https://doi.org/10.1145/2422085.2422087}{Complexities of Horn description logics}.
+\emph{ACM Transactions on Computational Logic} 14(1), article 2, 2013.
+\bibitem{circuit}
+L.~M.~Goldschlager.
+\href{https://doi.org/10.1145/1008354.1008356}{The monotone and planar circuit value problems are log space complete for P}.
+\emph{ACM SIGACT News}, 1977.
+\bibitem{branching}
+V.~Guti\'errez-Basulto, J.~C.~Jung and C.~Lutz.
+\href{https://www.informatik.uni-leipzig.de/kr/research/papers/2012/GuJuLu-ECAI12.pdf}{Complexity of branching temporal description logics}.
+ECAI, 2012.
+\bibitem{standpoint}
+L.~G\'omez \'Alvarez, S.~Rudolph and H.~Strass.
+\href{https://arxiv.org/abs/2302.13187}{Tractable diversity: Scalable multiperspective ontology management via Standpoint $\mathcal{EL}$}.
+IJCAI, 2023.
+\bibitem{elk}
+Y.~Kazakov, M.~Kr\"otzsch and F.~Siman\v{c}\'ik.
+\href{https://liveontologies.github.io/elk-reasoner/}{The Incredible ELK: From polynomial procedures to efficient reasoning with $\mathcal{EL}$ ontologies}.
+\emph{Journal of Automated Reasoning} 53, 1--61, 2014.
+\bibitem{lewis}
+D.~Lewis. \href{https://doi.org/10.2307/2024555}{Counterpart theory and quantified modal logic}.
+\emph{Journal of Philosophy} 65(5), 113--126, 1968.
+\bibitem{profiles}
+W3C. \href{https://www.w3.org/TR/owl2-profiles/}{OWL 2 Web Ontology Language Profiles}, second edition, 2012.
+\bibitem{direct}
+W3C. \href{https://www.w3.org/TR/owl2-direct-semantics/}{OWL 2 Web Ontology Language Direct Semantics}, second edition, 2012.
+\bibitem{syntax}
+W3C. \href{https://www.w3.org/TR/owl2-syntax/}{OWL 2 Web Ontology Language Structural Specification and Functional-Style Syntax}, second edition, 2012.
+\end{thebibliography}
+\end{document}

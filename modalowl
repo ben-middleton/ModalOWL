@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import os
+import sys
+
+root = Path(__file__).resolve().parent
+classpath = root / 'protege/build/classpath'
+if not classpath.is_file():
+    sys.exit('Build the OWL document adapter first with python3 protege/build.py')
+os.execvp('java', ['java', '-Dlogback.configurationFile=modalowl-cli-log.xml', '-cp', classpath.read_text(), 'org.modalowl.Cli', *sys.argv[1:]])

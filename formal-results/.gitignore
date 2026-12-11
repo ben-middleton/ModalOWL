@@ -1,0 +1,14 @@
+# Lean build products
+/.lake/
+
+# LaTeX intermediates (keep the paper's source and PDF)
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex.gz(busy)

@@ -1,0 +1,11 @@
+@prefix : <https://example.org/weather#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://example.org/weather> a owl:Ontology .
+:Storm a owl:Class ; rdfs:subClassOf :Weather .
+:Weather a owl:Class .
+:Forecast a owl:Class ;
+    rdfs:subClassOf [ a owl:Class ; owl:possibilityOf :Storm ] .
+:WeatherOutlook a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:possibilityOf :Weather ] .
