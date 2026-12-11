@@ -9,7 +9,7 @@ public final class FormatHook extends EditorKitHook {
     public void initialise() throws Exception {
         OWLEditorKit kit = (OWLEditorKit)getEditorKit();
         ModalFormats.install(kit.getOWLModelManager().getOWLOntologyManager());
-        syntax = new EditorSyntax(kit.getOWLModelManager());
+        syntax = new EditorSyntax(kit.getOWLModelManager(),kit.getOWLWorkspace().getKeyWordColorMap());
         try { parsers = DesktopParsers.install(); }
         catch (Exception e) { syntax.close(); throw e; }
     }

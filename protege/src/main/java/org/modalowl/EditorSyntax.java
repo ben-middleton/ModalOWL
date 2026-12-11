@@ -1,6 +1,8 @@
 package org.modalowl;
 
+import java.awt.Color;
 import java.lang.reflect.Field;
+import java.util.Map;
 import org.protege.editor.owl.model.*;
 import org.protege.editor.owl.ui.clsdescriptioneditor.OWLExpressionCheckerFactory;
 import org.protege.editor.owl.ui.renderer.OWLObjectRenderer;
@@ -14,9 +16,14 @@ final class EditorSyntax implements AutoCloseable {
     private final Field checkerField, rendererField;
     private final OWLExpressionCheckerFactory originalCheckers, checkers;
     private final OWLObjectRenderer originalRenderer, renderer;
+    private final Map<String,Color> keywordColors;
+    private final Color connectiveColor;
+    private final boolean addedPossible;
 
-    EditorSyntax(OWLModelManager model) throws ReflectiveOperationException {
+    EditorSyntax(OWLModelManager model, Map<String,Color> keywordColors) throws ReflectiveOperationException {
         this.model = model;
+        this.keywordColors = keywordColors;
+        connectiveColor = keywordColors.get("not");
         checkerField = serviceField("owlExpressionCheckerFactory",OWLExpressionCheckerFactory.class);
         rendererField = serviceField("objectRenderer",OWLObjectRenderer.class);
         originalCheckers = model.getOWLExpressionCheckerFactory();
@@ -26,6 +33,8 @@ final class EditorSyntax implements AutoCloseable {
         checkerField.set(model,checkers);
         try { rendererField.set(model,renderer); }
         catch (IllegalAccessException e) { checkerField.set(model,originalCheckers); throw e; }
+        // ExpressionEditor builds its bold keyword styles from the workspace palette.
+        addedPossible = connectiveColor != null && keywordColors.putIfAbsent("possible",connectiveColor) == null;
     }
 
     private static Field serviceField(String name, Class<?> type) throws NoSuchFieldException {
@@ -50,6 +59,7 @@ final class EditorSyntax implements AutoCloseable {
     }
 
     public void close() throws IllegalAccessException {
+        if (addedPossible) keywordColors.remove("possible",connectiveColor);
         if (checkerField.get(model) == checkers) checkerField.set(model,originalCheckers);
         if (rendererField.get(model) == renderer) rendererField.set(model,originalRenderer);
     }

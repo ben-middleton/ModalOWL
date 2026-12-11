@@ -1,11 +1,20 @@
 package org.modalowl;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.io.File;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.text.AttributeSet;
+import javax.swing.text.Element;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 import org.protege.editor.core.ProtegeManager;
 import org.protege.editor.core.editorkit.EditorKitManager;
 import org.protege.editor.owl.*;
@@ -16,6 +25,7 @@ import org.protege.editor.owl.ui.clsdescriptioneditor.*;
 import org.protege.editor.owl.ui.editor.OWLObjectEditor;
 import org.protege.editor.owl.ui.frame.*;
 import org.protege.editor.owl.ui.frame.cls.*;
+import org.protege.editor.owl.ui.renderer.KeywordColourMap;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
@@ -34,10 +44,18 @@ public final class EditorUITest {
     public static void headless() throws Exception {
         OWLModelManagerImpl model = new OWLModelManagerImpl();
         OWLExpressionCheckerFactory original = model.getOWLExpressionCheckerFactory();
-        try (EditorSyntax syntax = new EditorSyntax(model)) {
+        KeywordColourMap colors = new KeywordColourMap();
+        try (EditorSyntax syntax = new EditorSyntax(model,colors)) {
             require(model.getOWLExpressionCheckerFactory() instanceof ModalCheckerFactory,"stock checker installation");
+            require(colors.get("and").equals(colors.get("possible")),"possible uses the connective color");
         }
         require(model.getOWLExpressionCheckerFactory() == original,"stock checker restoration");
+        require(!colors.containsKey("possible"),"keyword color restoration");
+        colors.put("possible",colors.get("some"));
+        try (EditorSyntax syntax = new EditorSyntax(model,colors)) {
+            require(colors.get("some").equals(colors.get("possible")),"preserve an existing keyword color");
+        }
+        require(colors.get("some").equals(colors.get("possible")),"preserve another plugin's color on close");
         try (DesktopParsers first = DesktopParsers.install()) {
             try (DesktopParsers second = DesktopParsers.install()) {
                 checkOpenManager("examples/weather.ttl");
@@ -164,21 +182,27 @@ public final class EditorUITest {
             require(tabs.getTitleAt(tabs.getSelectedIndex()).equals("Class expression editor"),"native input tab");
             require(tabs.indexOfTab("Class hierarchy") >= 0 && tabs.indexOfTab("Modal Manchester") < 0,
                 "built-in class editor tabs");
-            field.setText("possible C");
+            setModalText(field,"possible C");
             require(field.isWellFormed() && possibleC.equals(editor.getEditedObject()),"SubClass Of input");
             editor.getHandler().handleEditingFinished(editor.getEditedObjects());
             require(o.containsAxiom(df.getOWLSubClassOfAxiom(a,possibleC)),"SubClass Of commit");
             OWLEquivalentClassesAxiomFrameSection eq = section(frame,OWLEquivalentClassesAxiomFrameSection.class);
             OWLObjectEditor<OWLClassExpression> definition = eq.getEditor();
-            findField(definition.getEditorComponent()).setText("possible (C and possible A)");
+            setModalText(findField(definition.getEditorComponent()),"possible (C and possible A)");
             OWLClassExpression rhs = df.getOWLObjectSomeValuesFrom(marker,
                 df.getOWLObjectIntersectionOf(c,df.getOWLObjectSomeValuesFrom(marker,a)));
             require(rhs.equals(definition.getEditedObject()),"nested definition");
             definition.getHandler().handleEditingFinished(definition.getEditedObjects());
             require(o.containsAxiom(df.getOWLEquivalentClassesAxiom(a,rhs)),"Equivalent To commit");
 
-            editor.setEditedObject(possibleC);
+            field.setText("");
+            afterHighlighting(field,() -> editor.setEditedObject(possibleC));
             require(field.getText().equals("possible C"),"reopen existing axiom: " + field.getText());
+            checkModalStyle(field);
+            StyledDocument names = afterHighlighting(field,() -> field.setText("'possible' and impossible"));
+            require(!StyleConstants.isBold(names.getCharacterElement(1).getAttributes())
+                && !StyleConstants.isBold(names.getCharacterElement(names.getLength()-1).getAttributes()),
+                "quoted and longer names should stay plain");
             field.setText("possible Missing");
             require(!field.isWellFormed(),"unknown operand accepted");
             try { field.createObject(); throw new AssertionError("invalid expression accepted"); }
@@ -194,7 +218,7 @@ public final class EditorUITest {
         try {
             OWLObjectEditor<OWLClassAxiom> editor = section(general,OWLGeneralClassAxiomsFrameSection.class).getEditor();
             ExpressionEditor<?> field = findField(editor.getEditorComponent());
-            field.setText("possible A SubClassOf possible C");
+            setModalText(field,"possible A SubClassOf possible C");
             OWLSubClassOfAxiom gci = df.getOWLSubClassOfAxiom(df.getOWLObjectSomeValuesFrom(marker,a),possibleC);
             require(field.isWellFormed() && gci.equals(editor.getEditedObject()),"complete GCI");
             editor.getHandler().handleEditingFinished(editor.getEditedObjects());
@@ -223,6 +247,48 @@ public final class EditorUITest {
         catch (ProfileViolation e) { checkProfileDialog(kit,e); }
         finally { invalid.dispose(); }
         System.err.println("Stock SubClass Of, Equivalent To, and general class axiom editors passed.");
+    }
+
+    private static StyledDocument afterHighlighting(ExpressionEditor<?> field, Runnable edit) throws InterruptedException {
+        // Protégé styles each token on a worker thread. Wait for the last token before inspecting the document.
+        StyledDocument doc = field.getStyledDocument();
+        CountDownLatch styled = new CountDownLatch(1);
+        DocumentListener listener = new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) {}
+            public void removeUpdate(DocumentEvent e) {}
+            public void changedUpdate(DocumentEvent e) {
+                if (e.getOffset() + e.getLength() == doc.getLength()) styled.countDown();
+            }
+        };
+        doc.addDocumentListener(listener);
+        try {
+            edit.run();
+            require(styled.await(5,TimeUnit.SECONDS),"highlighting timed out for " + field.getText());
+            return doc;
+        } finally { doc.removeDocumentListener(listener); }
+    }
+
+    private static void setModalText(ExpressionEditor<?> field, String text) throws InterruptedException {
+        afterHighlighting(field,() -> field.setText(text));
+        checkModalStyle(field);
+    }
+
+    private static void checkModalStyle(ExpressionEditor<?> field) {
+        StyledDocument doc = field.getStyledDocument();
+        String text = field.getText();
+        Color connective = field.getOWLEditorKit().getOWLWorkspace().getKeyWordColorMap().get("and");
+        int and = text.indexOf(" and ");
+        String keyword = "possible";
+        for (int start = text.indexOf(keyword); start >= 0; start = text.indexOf(keyword,start+keyword.length())) {
+            Element token = doc.getCharacterElement(start);
+            require(token.getStartOffset() == start && token.getEndOffset() == start+keyword.length(),
+                "highlight must cover exactly the keyword in " + text);
+            AttributeSet style = token.getAttributes();
+            require(StyleConstants.isBold(style) && connective.equals(StyleConstants.getForeground(style)),
+                "possible highlighting at " + start + " in " + text);
+            if (and >= 0) require(style.isEqual(doc.getCharacterElement(and+1).getAttributes()),
+                "'possible' should match the style of 'and'");
+        }
     }
 
     private static void checkProfileDialog(OWLEditorKit kit, ProfileViolation error) {
