@@ -52,7 +52,7 @@ public final class BundleTest {
                 ui ? core.getBundleContext() : context);
             plugin.loadClass("org.modalowl.EditorUITest").getMethod(ui ? "run" : "headless").invoke(null);
             cli.getMethod("main",String[].class).invoke(null,
-                (Object)new String[]{"subclass","examples/weather.ttl","Forecast","possible Weather"});
+                (Object)new String[]{"subclass","examples/weather.ttl","ForecastedStorm","possible WeatherEvent"});
         } finally {
             framework.stop();
             framework.waitForStop(10000);

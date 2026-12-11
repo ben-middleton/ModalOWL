@@ -100,15 +100,15 @@ public final class EditorUITest {
             require(manager.getOntologyDocumentIRI(opened).toURI().equals(file.toUri()),"active document");
             require(manager.getOntologyFormat(opened) instanceof ModalFormats.Format,"recognized modal syntax");
             Expressions names = new Expressions(opened);
-            OWLClass forecast = names.getOWLClass("Forecast");
+            OWLClass forecastedStorm = names.getOWLClass("ForecastedStorm");
             OWLClassExpression possibleStorm = names.parse("possible Storm");
-            require(opened.containsAxiom(model.getOWLDataFactory().getOWLSubClassOfAxiom(forecast,possibleStorm)),
+            require(opened.containsAxiom(model.getOWLDataFactory().getOWLSubClassOfAxiom(forecastedStorm,possibleStorm)),
                 "modal subclass from " + file);
             require(model.getRendering(possibleStorm).equals("possible Storm"),"render after Open");
             if (file.equals(turtle)) {
                 OWLReasoner reasoner = new ReasonerInfo.Factory().createReasoner(opened);
                 try {
-                    require(reasoner.getSuperClasses(forecast,true).containsEntity(names.getOWLClass("WeatherOutlook")),
+                    require(reasoner.getSuperClasses(forecastedStorm,true).containsEntity(names.getOWLClass("PossibleWeatherEvent")),
                         "packaged class hierarchy after Open");
                 } finally { reasoner.dispose(); }
                 StringDocumentTarget out = new StringDocumentTarget();

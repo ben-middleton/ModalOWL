@@ -3,9 +3,9 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
 <https://example.org/weather> a owl:Ontology .
-:Storm a owl:Class ; rdfs:subClassOf :Weather .
-:Weather a owl:Class .
-:Forecast a owl:Class ;
+:Storm a owl:Class ; rdfs:subClassOf :WeatherEvent .
+:WeatherEvent a owl:Class .
+:ForecastedStorm a owl:Class ;
     rdfs:subClassOf [ a owl:Class ; owl:possibilityOf :Storm ] .
-:WeatherOutlook a owl:Class ;
-    owl:equivalentClass [ a owl:Class ; owl:possibilityOf :Weather ] .
+:PossibleWeatherEvent a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:possibilityOf :WeatherEvent ] .

@@ -32,9 +32,9 @@ public final class IntegrationTest {
             require(m.getOntologyFormat(o) instanceof ModalFormats.Format,"Modal parser selected for " + file);
             Expressions exp = new Expressions(o);
             require(exp.parse("possible possible Storm").equals(possible(possible(cls("Storm")))),"nested unary syntax");
-            OWLClassExpression e = exp.parse("possible (Weather and possible Storm)");
+            OWLClassExpression e = exp.parse("possible (WeatherEvent and possible Storm)");
             require(exp.parse(exp.render(e)).equals(e),"editor round trip");
-            require(exp.parse("possible Storm and Weather").equals(df.getOWLObjectIntersectionOf(possible(cls("Storm")),cls("Weather"))),"unary precedence");
+            require(exp.parse("possible Storm and WeatherEvent").equals(df.getOWLObjectIntersectionOf(possible(cls("Storm")),cls("WeatherEvent"))),"unary precedence");
             m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("Outlook"),e));
             m.addAxiom(o,df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(),cls("Outlook").getIRI(),df.getOWLLiteral("possible Storm")));
             for (OWLDocumentFormat format : Arrays.asList(new ModalFormats.Format(ModalFormats.Kind.TURTLE),
@@ -56,27 +56,28 @@ public final class IntegrationTest {
         OWLOntologyManager m = manager();
         OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/weather.ttl"));
         OWLReasoner r = new ReasonerInfo.Factory().createReasoner(o);
-        OWLClass forecast = cls("Forecast"), weather = cls("Weather"), outlook = cls("WeatherOutlook");
-        OWLAxiom now = df.getOWLSubClassOfAxiom(forecast,weather);
+        OWLClass forecastedStorm = cls("ForecastedStorm"), weatherEvent = cls("WeatherEvent");
+        OWLClass possibleWeatherEvent = cls("PossibleWeatherEvent");
+        OWLAxiom now = df.getOWLSubClassOfAxiom(forecastedStorm,weatherEvent);
         try {
-            require(r.isConsistent() && !r.isEntailed(now),"forecast is only possible");
+            require(r.isConsistent() && !r.isEntailed(now),"a forecasted storm need not be an actual weather event");
             require(!r.isPrecomputed(InferenceType.CLASS_HIERARCHY),"Boolean query computed a full hierarchy");
-            require(r.isEntailed(Set.of(df.getOWLSubClassOfAxiom(forecast,possible(weather)),
-                df.getOWLSubClassOfAxiom(forecast,outlook))),"batched modal entailment");
-            require(r.getSuperClasses(forecast,true).containsEntity(outlook),"direct superclass");
+            require(r.isEntailed(Set.of(df.getOWLSubClassOfAxiom(forecastedStorm,possible(weatherEvent)),
+                df.getOWLSubClassOfAxiom(forecastedStorm,possibleWeatherEvent))),"batched modal entailment");
+            require(r.getSuperClasses(forecastedStorm,true).containsEntity(possibleWeatherEvent),"direct superclass");
             require(r.isPrecomputed(InferenceType.CLASS_HIERARCHY),"hierarchy was not cached");
-            require(!r.getSuperClasses(forecast,true).containsEntity(df.getOWLThing()),"transitive reduction");
-            require(r.getSubClasses(outlook,true).containsEntity(forecast),"direct subclass");
+            require(!r.getSuperClasses(forecastedStorm,true).containsEntity(df.getOWLThing()),"transitive reduction");
+            require(r.getSubClasses(possibleWeatherEvent,true).containsEntity(forecastedStorm),"direct subclass");
             m.addAxiom(o,now);
             require(!r.isEntailed(now),"buffered edits");
             r.flush();
             require(!r.isPrecomputed(InferenceType.CLASS_HIERARCHY),"stale hierarchy after flush");
             require(r.isEntailed(now),"edit visible after flush");
             OWLClass other = cls("Other");
-            m.addAxiom(o,df.getOWLEquivalentClassesAxiom(other,forecast));
+            m.addAxiom(o,df.getOWLEquivalentClassesAxiom(other,forecastedStorm));
             m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("Never"),df.getOWLNothing()));
             r.flush();
-            require(r.getEquivalentClasses(forecast).contains(other),"equivalence");
+            require(r.getEquivalentClasses(forecastedStorm).contains(other),"equivalence");
             require(r.getUnsatisfiableClasses().contains(cls("Never")),"unsatisfiable class");
         } finally { r.dispose(); }
     }
@@ -147,14 +148,14 @@ public final class IntegrationTest {
         OWLOntology o = m.loadOntologyFromOntologyDocument(new StringDocumentSource(text));
         OWLReasoner r = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
         try {
-            require(r.getSuperClasses(cls("Prediction"),false).containsEntity(cls("WeatherOutlook")),"modal import closure");
-            m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("Forecast"),df.getOWLObjectComplementOf(cls("Storm"))));
+            require(r.getSuperClasses(cls("Prediction"),false).containsEntity(cls("PossibleWeatherEvent")),"modal import closure");
+            m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("ForecastedStorm"),df.getOWLObjectComplementOf(cls("Storm"))));
             try { r.isConsistent(); throw new AssertionError("complement accepted"); }
             catch (ProfileViolation expected) {
                 String message = expected.getMessage();
-                require(message.contains("Axiom: Forecast SubClassOf not Storm")
+                require(message.contains("Axiom: ForecastedStorm SubClassOf not Storm")
                     && message.contains("Reason: Class negation")
-                    && message.contains("Suggestion: Use DisjointClasses(Forecast Storm).")
+                    && message.contains("Suggestion: Use DisjointClasses(ForecastedStorm Storm).")
                     && !message.contains("http"),message);
             }
         } finally { r.dispose(); }
@@ -165,7 +166,7 @@ public final class IntegrationTest {
         OWLObjectProperty r = df.getOWLObjectProperty(IRI.create(BASE+"r"));
         OWLObjectProperty s = df.getOWLObjectProperty(IRI.create(BASE+"s"));
         OWLObjectProperty t = df.getOWLObjectProperty(IRI.create(BASE+"t"));
-        OWLClassExpression body = possible(cls("Weather"));
+        OWLClassExpression body = possible(cls("WeatherEvent"));
         m.addAxiom(o,df.getOWLSubPropertyChainOfAxiom(Arrays.asList(r,s),t));
         m.addAxiom(o,df.getOWLObjectPropertyRangeAxiom(t,body));
         OWLReasoner reasoner = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
@@ -174,7 +175,7 @@ public final class IntegrationTest {
             catch (ProfileViolation expected) {
                 String message = expected.getMessage();
                 require(message.contains("r o s") && message.contains("last property s")
-                    && message.contains("s Range possible Weather")
+                    && message.contains("s Range possible WeatherEvent")
                     && !message.contains("ModalOWLPossibilityMarker"),message);
             }
             m.addAxiom(o,df.getOWLObjectPropertyRangeAxiom(s,body));
@@ -195,8 +196,8 @@ public final class IntegrationTest {
         OWLClass storm = cls("Storm"), other = df.getOWLClass(IRI.create("https://elsewhere.org/#Storm"));
         String message = rejected(df.getOWLSubClassOfAxiom(storm,df.getOWLObjectComplementOf(other)));
         require(message.contains(storm.getIRI().toQuotedString()) && message.contains(other.getIRI().toQuotedString()),message);
-        message = rejected(df.getOWLSubClassOfAxiom(storm,possible(df.getOWLObjectComplementOf(cls("Forecast")))));
-        require(message.contains("possible (not Forecast)") && !message.contains("DisjointClasses"),message);
+        message = rejected(df.getOWLSubClassOfAxiom(storm,possible(df.getOWLObjectComplementOf(cls("ForecastedStorm")))));
+        require(message.contains("possible (not ForecastedStorm)") && !message.contains("DisjointClasses"),message);
         OWLDatatype x = df.getOWLDatatype(IRI.create(BASE+"X")), y = df.getOWLDatatype(IRI.create(BASE+"Y"));
         require(rejected(df.getOWLDatatypeDefinitionAxiom(x,y),df.getOWLDatatypeDefinitionAxiom(y,x))
             .contains("acyclic"),"datatype cycle");
@@ -223,16 +224,16 @@ public final class IntegrationTest {
         Path file = Files.createTempFile("modalowl-profile",".ttl");
         try {
             Files.writeString(file,Files.readString(Path.of("examples/weather.ttl"))
-                + "\n:Storm rdfs:subClassOf [ a owl:Class ; owl:complementOf :Forecast ] .\n");
+                + "\n:Storm rdfs:subClassOf [ a owl:Class ; owl:complementOf :ForecastedStorm ] .\n");
             String message = cliRejection("classify",file.toString());
             require(message.startsWith("Error: Ontology outside the Modal OWL profile.")
-                && message.contains("Axiom: Storm SubClassOf not Forecast")
-                && message.contains("Suggestion: Use DisjointClasses(Storm Forecast)."),message);
-            message = cliRejection("subclass","examples/weather.ttl","Storm","possible (not Forecast)");
+                && message.contains("Axiom: Storm SubClassOf not ForecastedStorm")
+                && message.contains("Suggestion: Use DisjointClasses(Storm ForecastedStorm)."),message);
+            message = cliRejection("subclass","examples/weather.ttl","Storm","possible (not ForecastedStorm)");
             require(message.startsWith("Error: Query outside the Modal OWL profile.")
-                && message.contains("Expression: possible (not Forecast)") && !message.contains("SubClassOf"),message);
+                && message.contains("Expression: possible (not ForecastedStorm)") && !message.contains("SubClassOf"),message);
             Files.writeString(file,Files.readString(Path.of("examples/weather.ttl"))
-                .replace("owl:possibilityOf :Storm","owl:possibilityOf :Storm, :Weather"));
+                .replace("owl:possibilityOf :Storm","owl:possibilityOf :Storm, :WeatherEvent"));
             message = cliRejection("classify",file.toString());
             require(message.contains("owl:possibilityOf requires exactly one operand. Found 2.")
                 && !message.contains("outside the Modal OWL profile"),message);

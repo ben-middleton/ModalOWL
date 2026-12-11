@@ -2,12 +2,12 @@ Prefix: : <https://example.org/weather#>
 Ontology: <https://example.org/weather>
 
 Class: :Storm
-    SubClassOf: :Weather
+    SubClassOf: :WeatherEvent
 
-Class: :Weather
+Class: :WeatherEvent
 
-Class: :Forecast
+Class: :ForecastedStorm
     SubClassOf: possible :Storm
 
-Class: :WeatherOutlook
-    EquivalentTo: possible :Weather
+Class: :PossibleWeatherEvent
+    EquivalentTo: possible :WeatherEvent
