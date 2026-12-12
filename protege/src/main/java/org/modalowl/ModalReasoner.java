@@ -115,7 +115,22 @@ final class ModalReasoner extends ClassReasonerBase {
     private synchronized boolean test(Collection<? extends OWLAxiom> axioms) {
         Set<OWLClassExpression> extra = new LinkedHashSet<>();
         List<Function<Compiler,String>> pending = new ArrayList<>();
+        BitSet expectFalse = new BitSet();
+        OWLDataFactory df = getOWLDataFactory();
         for (OWLAxiom axiom : axioms) {
+            if (axiom instanceof OWLPropertyAssertionAxiom) {
+                OWLPropertyAssertionAxiom<?,?> fact = (OWLPropertyAssertionAxiom<?,?>)axiom;
+                OWLClassExpression value = Compiler.value(df,fact);
+                if (Compiler.negative(fact)) {
+                    // An absent edge is entailed only if adding it here is impossible.
+                    OWLClassExpression edge = df.getOWLObjectIntersectionOf(df.getOWLObjectOneOf(fact.getSubject()),value);
+                    extra.add(edge);
+                    expectFalse.set(pending.size());
+                    pending.add(c -> "satisfiable " + c.expr(edge));
+                    continue;
+                }
+                axiom = df.getOWLClassAssertionAxiom(value,fact.getSubject());
+            }
             if (axiom instanceof OWLClassAssertionAxiom) {
                 OWLClassAssertionAxiom fact = (OWLClassAssertionAxiom)axiom;
                 OWLIndividual a = fact.getIndividual();
@@ -146,7 +161,7 @@ final class ModalReasoner extends ClassReasonerBase {
         for (Function<Compiler,String> q : pending) questions.append(q.apply(c)).append('\n');
         return checked(c,questions.toString(),reader -> {
             boolean result = true;
-            for (int i = 0; i < pending.size(); i++) result &= answer(reader);
+            for (int i = 0; i < pending.size(); i++) result &= answer(reader) != expectFalse.get(i);
             return result;
         });
     }
@@ -214,7 +229,9 @@ final class ModalReasoner extends ClassReasonerBase {
         return EnumSet.of(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
     }
     public boolean isEntailmentCheckingSupported(AxiomType<?> t) {
-        return t.equals(AxiomType.SUBCLASS_OF) || t.equals(AxiomType.CLASS_ASSERTION);
+        return t.equals(AxiomType.SUBCLASS_OF) || t.equals(AxiomType.CLASS_ASSERTION)
+            || t.equals(AxiomType.OBJECT_PROPERTY_ASSERTION) || t.equals(AxiomType.DATA_PROPERTY_ASSERTION)
+            || t.equals(AxiomType.NEGATIVE_OBJECT_PROPERTY_ASSERTION) || t.equals(AxiomType.NEGATIVE_DATA_PROPERTY_ASSERTION);
     }
     public boolean isEntailed(OWLAxiom a) { return test(Collections.singleton(a)); }
     public boolean isEntailed(Set<? extends OWLAxiom> axioms) { return axioms.isEmpty() || test(axioms); }

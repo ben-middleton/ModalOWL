@@ -59,7 +59,7 @@ theorem full_profile_ordinary (o : OWLSource v) (d : DataMap (Slots o.normalize.
     full_profile o d (SingleAlphabet.correct_on_queries o.normalize.compile d oracle correct)
 
 /-- Main point-semantics result on a single list of OWL axioms with rigid
-names. Class assertions are actual. SubClassOf uses the necessary scope. -/
+names. Class and property assertions are actual. SubClassOf uses the necessary scope. -/
 theorem pointed_profile_ordinary (o : OWLSource v) (rigid : v.flexible = 0) (scope)
     (d : DataMap (Slots (Pointed.translate o scope).table)) (oracle)
     (correct : ∀ fs : List (Fact (Slots (Pointed.translate o scope).table)),
@@ -68,7 +68,7 @@ theorem pointed_profile_ordinary (o : OWLSource v) (rigid : v.flexible = 0) (sco
         (oracle (SingleAlphabet.exportQuery q) = true ↔ Consistent d (SingleAlphabet.exportQuery q))) :
     let src := Pointed.translate o scope
     let answer := src.decideSubsumption (oracle ∘ SingleAlphabet.exportQuery)
-    let b := normalizedBudget o.nodes + 2 * o.axioms.length + 12
+    let b := normalizedBudget o.nodes + 8 * o.axioms.length + 12
     (answer.1 = true ↔ Pointed.OWLEntails o scope d) ∧
     answer.2 ≤ (factCount (scale b))^2 * testCount (scale b) ∧
     ∀ fs : List (Fact (Slots src.table)), fs.length ≤ factCount (Slots src.table) →

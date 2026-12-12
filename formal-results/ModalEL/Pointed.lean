@@ -129,7 +129,7 @@ theorem guard_eval (A : List (Assertion v)) {m d} (f : Frame (v.sig m) d) (w x) 
 def probe (i : Nat) (c : Expr v) : Expr v :=
   .diamond (.someR .top (.conj (.atom i) c))
 
-private def nextAtom : Expr v → Nat
+def nextAtom : Expr v → Nat
   | .atom i => i+1
   | .conj c e => max (nextAtom c) (nextAtom e)
   | .someR _ c | .diamond c => nextAtom c
@@ -138,7 +138,7 @@ private def nextAtom : Expr v → Nat
 def fresh (o : Source v) (A : List (Assertion v)) :=
   ((guard A :: o.expressions).map nextAtom).foldr max 0
 
-private theorem fresh_bound (o : Source v) (A : List (Assertion v)) (c)
+theorem fresh_bound (o : Source v) (A : List (Assertion v)) (c)
     (hc : c ∈ guard A :: o.expressions) : nextAtom c ≤ fresh o A := by
   unfold fresh
   generalize guard A :: o.expressions = cs at *
@@ -161,17 +161,16 @@ def reduce (o : Source v) (A : List (Assertion v)) (scope : Scope) : Source v :=
 
 section Cone
 variable {m : Nat} {d : DataMap (v.sig m)} (f : Frame (v.sig m) d)
-    (w : f.World) (i : Nat) (rhs : Expr v)
+    (w : f.World) (i : Nat) (interpretAtom : ∀ u, (f.loc u).Obj → Prop)
 
-/-- Cut away all worlds outside the evaluation world's future and interpret
-    a fresh atom by the complement of the query target. This use of negation
-    is a choice of interpretation, never a constructor in the input. -/
-private def cone : Frame (v.sig m) d where
+/-- Restrict to the accessible worlds and assign a fresh atom any local
+    interpretation. All expressions below the fresh index are preserved. -/
+def cone : Frame (v.sig m) d where
   World := {u : f.World // f.acc w u}
   nonempty := ⟨⟨w,f.refl w⟩⟩
   Object := f.Object
   loc u := { f.loc u.val with atom := fun j x =>
-    if j = i then (¬ rhs.eval f u.val x) else (f.loc u.val).atom j x }
+    if j = i then interpretAtom u.val x else (f.loc u.val).atom j x }
   inhabited u := f.inhabited u.val
   place u := f.place u.val
   inj u := f.inj u.val
@@ -180,15 +179,15 @@ private def cone : Frame (v.sig m) d where
   refl u := f.refl u.val
   trans := f.trans
 
-private theorem cone_rel (u : (cone f w i rhs).World) :
-    ((cone f w i rhs).loc u).rel = (f.loc u.val).rel := by funext r; cases r <;> rfl
+private theorem cone_rel (u : (cone f w i interpretAtom).World) :
+    ((cone f w i interpretAtom).loc u).rel = (f.loc u.val).rel := by funext r; cases r <;> rfl
 
-private theorem cone_data (u : (cone f w i rhs).World) :
-    ((cone f w i rhs).loc u).dataRel = (f.loc u.val).dataRel := by funext r; cases r <;> rfl
+private theorem cone_data (u : (cone f w i interpretAtom).World) :
+    ((cone f w i interpretAtom).loc u).dataRel = (f.loc u.val).dataRel := by funext r; cases r <;> rfl
 
-private theorem cone_eval (c : Expr v) (hc : nextAtom c ≤ i)
-    (u : (cone f w i rhs).World) (x) :
-    c.eval (cone f w i rhs) u x ↔ c.eval f u.val x := by
+theorem cone_eval (c : Expr v) (hc : nextAtom c ≤ i)
+    (u : (cone f w i interpretAtom).World) (x) :
+    c.eval (cone f w i interpretAtom) u x ↔ c.eval f u.val x := by
   induction c generalizing u x with
   | atom j =>
     change j + 1 ≤ i at hc
@@ -203,20 +202,20 @@ private theorem cone_eval (c : Expr v) (hc : nextAtom c ≤ i)
     · rintro ⟨t,ut,y,xy,yes⟩
       exact ⟨t.val,ut,y,xy,(ih hc t y).mp yes⟩
     · rintro ⟨t,ut,y,xy,yes⟩
-      let t' : (cone f w i rhs).World := ⟨t,f.trans u.property ut⟩
+      let t' : (cone f w i interpretAtom).World := ⟨t,f.trans u.property ut⟩
       exact ⟨t',ut,y,xy,(ih hc t' y).mpr yes⟩
   | _ => rfl
 
-private theorem cone_law (k : Statement v) (hk : ∀ c ∈ k.classes, nextAtom c ≤ i)
-    (u : (cone f w i rhs).World) :
-    k.trueAt (cone f w i rhs) u ↔ k.trueAt f u.val := by
+theorem cone_law (k : Statement v) (hk : ∀ c ∈ k.classes, nextAtom c ≤ i)
+    (u : (cone f w i interpretAtom).World) :
+    k.trueAt (cone f w i interpretAtom) u ↔ k.trueAt f u.val := by
   cases k <;> simp only [Statement.classes,List.forall_mem_cons] at hk
   case sub c e =>
-    simp only [Statement.trueAt,cone_eval f w i rhs c hk.1,cone_eval f w i rhs e hk.2.1]
+    simp only [Statement.trueAt,cone_eval f w i interpretAtom c hk.1,cone_eval f w i interpretAtom e hk.2.1]
     rfl
-  case range r c => simp only [Statement.trueAt,cone_rel,cone_eval f w i rhs c hk.1]; rfl
+  case range r c => simp only [Statement.trueAt,cone_rel,cone_eval f w i interpretAtom c hk.1]; rfl
   case key c rs ds =>
-    simp only [Statement.trueAt,cone_rel,cone_data,cone_eval f w i rhs c hk.1]
+    simp only [Statement.trueAt,cone_rel,cone_data,cone_eval f w i interpretAtom c hk.1]
     rfl
   all_goals simp only [Statement.trueAt,Ax.holds,cone_rel,cone_data] <;> rfl
 
@@ -252,9 +251,10 @@ theorem reduction (o : Source v) (A : List (Assertion v)) (scope) {m}
         exact ⟨u,wu,y,xy,z,edge,tag,h u wu z hz⟩
   · intro noCounter f w model
     let i := fresh o A
-    let g := cone f w i o.rhs
+    let interpretAtom := fun u x => ¬o.rhs.eval f u x
+    let g := cone f w i interpretAtom
     let root : g.World := ⟨w,f.refl w⟩
-    have old := cone_eval f w i o.rhs
+    have old := cone_eval f w i interpretAtom
     have left := old o.lhs (fresh_bound o A _ (by simp [Source.expressions]))
     have right := old o.rhs (fresh_bound o A _ (by simp [Source.expressions]))
     have facts (x) : (guard A).eval g root x :=
@@ -265,7 +265,7 @@ theorem reduction (o : Source v) (A : List (Assertion v)) (scope) {m}
       have bound (c) (hc : c ∈ k.classes) : nextAtom c ≤ i :=
         fresh_bound o A c (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
           (List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨k,hk,hc⟩))))
-      exact (cone_law f w i o.rhs k bound u).mpr (model.1 u.val u.property k hk)
+      exact (cone_law f w i interpretAtom k bound u).mpr (model.1 u.val u.property k hk)
     have test (u : g.World) (x) (h : (reduce o A scope).lhs.eval g u x) :
         (reduce o A scope).rhs.eval g u x := by
       apply Classical.byContradiction

@@ -16,6 +16,8 @@ final class Compiler {
     private final Map<OWLClassExpression,Integer> concepts = new HashMap<>();
     private final Map<OWLObjectPropertyExpression,Integer> objects = new HashMap<>();
     private final Map<OWLDataPropertyExpression,Integer> data = new HashMap<>();
+    private int nextConcept = 2;
+    private Integer actualMarker;
     private final Datatypes types = new Datatypes();
 
     Compiler(Collection<OWLAxiom> source, Collection<? extends OWLClassExpression> queries) {
@@ -114,10 +116,40 @@ final class Compiler {
             OWLDataSomeValuesFrom e = (OWLDataSomeValuesFrom)c;
             def = "data " + data(e.getProperty()) + " " + types.range(e.getFiller());
         } else throw new IllegalArgumentException("Outside the Modal OWL class grammar: " + c);
-        int id = concepts.size();
+        int id = define(def);
         concepts.put(c,id);
-        emit("def " + def);
         return id;
+    }
+
+    private int define(String definition) {
+        emit("def " + definition);
+        return nextConcept++;
+    }
+
+    static boolean negative(OWLPropertyAssertionAxiom<?,?> fact) {
+        return fact instanceof OWLNegativeObjectPropertyAssertionAxiom
+            || fact instanceof OWLNegativeDataPropertyAssertionAxiom;
+    }
+
+    static OWLClassExpression value(OWLDataFactory df, OWLPropertyAssertionAxiom<?,?> fact) {
+        if (fact.getProperty() instanceof OWLObjectPropertyExpression)
+            return df.getOWLObjectHasValue((OWLObjectPropertyExpression)fact.getProperty(),(OWLIndividual)fact.getObject());
+        return df.getOWLDataHasValue((OWLDataPropertyExpression)fact.getProperty(),(OWLLiteral)fact.getObject());
+    }
+
+    private void propertyAssertion(OWLPropertyAssertionAxiom<?,?> fact) {
+        int subject = nominal(fact.getSubject());
+        int restriction = expr(value(df,fact));
+        if (!negative(fact)) {
+            emit("actual " + subject + " " + restriction);
+            return;
+        }
+        // A private class can be empty everywhere else. Guard each denial
+        // with its own nominal so different subjects can share the marker.
+        if (actualMarker == null) actualMarker = define("atom");
+        emit("actual " + subject + " " + actualMarker);
+        int clash = define("and " + actualMarker + " " + subject + " " + restriction);
+        emit("sub " + clash + " 1");
     }
 
     private void sub(OWLClassExpression a, OWLClassExpression b) { emit("sub " + expr(a) + " " + expr(b)); }
@@ -128,20 +160,15 @@ final class Compiler {
 
     private void axiom(OWLAxiom a) {
         if (!a.isLogicalAxiom()) return;
-        // OWLClassAssertionAxiom also implements OWLSubClassOfAxiomShortCut.
-        // That rewrite would turn an actual instance into a necessary one.
+        // Handle actual facts before OWLSubClassOfAxiomShortCut makes them necessary.
         if (a instanceof OWLClassAssertionAxiom) {
             OWLClassAssertionAxiom e = (OWLClassAssertionAxiom)a;
             emit("actual " + nominal(e.getIndividual()) + " " + expr(e.getClassExpression()));
         } else if (a instanceof OWLSubClassOfAxiom) {
             OWLSubClassOfAxiom e = (OWLSubClassOfAxiom)a;
             sub(e.getSubClass(),e.getSuperClass());
-        } else if (a instanceof OWLNegativeObjectPropertyAssertionAxiom) {
-            OWLNegativeObjectPropertyAssertionAxiom e = (OWLNegativeObjectPropertyAssertionAxiom)a;
-            forbid(df.getOWLObjectOneOf(e.getSubject()),df.getOWLObjectHasValue(e.getProperty(),e.getObject()));
-        } else if (a instanceof OWLNegativeDataPropertyAssertionAxiom) {
-            OWLNegativeDataPropertyAssertionAxiom e = (OWLNegativeDataPropertyAssertionAxiom)a;
-            forbid(df.getOWLObjectOneOf(e.getSubject()),df.getOWLDataHasValue(e.getProperty(),e.getObject()));
+        } else if (a instanceof OWLPropertyAssertionAxiom) {
+            propertyAssertion((OWLPropertyAssertionAxiom<?,?>)a);
         } else if (a instanceof OWLDifferentIndividualsAxiom || a instanceof OWLSameIndividualAxiom) {
             List<OWLIndividual> names = ((OWLNaryIndividualAxiom)a).getIndividualsAsList();
             for (int i = 1; i < names.size(); i++) {

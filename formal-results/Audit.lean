@@ -18,6 +18,10 @@ elab "#audit" n:ident : command => do
 #audit ModalEL.pointed_profile_ordinary
 #audit ModalEL.Pointed.subclass_test
 #audit ModalEL.Pointed.instance_test
+#audit ModalEL.Pointed.object_test
+#audit ModalEL.Pointed.data_test
+#audit ModalEL.Pointed.negative_object_test
+#audit ModalEL.Pointed.negative_data_test
 #audit ModalEL.Pointed.consistency_test
 #audit ModalEL.Pointed.satisfiability_test
 #audit ModalEL.Pointed.split_correct

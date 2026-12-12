@@ -1,4 +1,4 @@
-//! A pointed S4 ontology. Class assertions hold at the evaluation world.
+//! A pointed S4 ontology. Class and property assertions hold at the evaluation world.
 //! Inclusions and the remaining laws hold throughout its accessible worlds.
 //! Concept numbers 0 and 1 denote top and bottom, respectively.
 mod local;
@@ -75,6 +75,7 @@ pub struct Ontology {
     pub data_inclusions: Vec<(Id, Id)>,
     pub data_ranges: Vec<(Id, Range)>,
     pub functional: BTreeSet<Id>,
+    /// Necessary keys compare values within each accessible world.
     pub keys: Vec<Key>,
 }
 

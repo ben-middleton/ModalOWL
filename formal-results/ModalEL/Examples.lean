@@ -13,8 +13,8 @@ private def field : DRole := .named 0
 private def edge : Role := .named 0
 
 def keyExample : OWLSource keyVocab where
-  axioms := [.core (.key (.atom 1) [] [field]), .dataAssertion a field (0 : Fin 1),
-    .dataAssertion b field (0 : Fin 1), .classMember a (.diamond (.atom 0)),
+  axioms := [.core (.key (.atom 1) [] [field]), .core (classAssertion a (hasDataValue field (0 : Fin 1))),
+    .core (classAssertion b (hasDataValue field (0 : Fin 1))), .classMember a (.diamond (.atom 0)),
     .core (.sub (.atom 0) (.atom 1)),
     .core (.sub (.atom 0) (.someR edge (.conj (.nom b) (.atom 1)))) ]
   lhs := .nom a
@@ -36,7 +36,9 @@ theorem keyExample_entails {m} (d : DataMap (keyVocab.sig m)) :
     (fun _ h => False.elim (List.not_mem_nil h)) (by
       intro r hr
       obtain rfl := List.mem_singleton.mp hr
-      exact ⟨d.lit (0 : Fin 1),laws.2.1 u wu,laws.2.2.1 u wu⟩)
+      exact ⟨d.lit (0 : Fin 1),
+        (hasDataValue_eval f u _ field (0 : Fin 1)).mp (laws.2.1 u wu _ rfl),
+        (hasDataValue_eval f u _ field (0 : Fin 1)).mp (laws.2.2.1 u wu _ rfl)⟩)
   change x = (f.loc t).name a at hx
   exact hx.trans (f.inj t ((f.rigid t u (0 : Fin 2)).trans
     ((congrArg (f.place u) eq).trans (f.rigid u t (1 : Fin 2)))))

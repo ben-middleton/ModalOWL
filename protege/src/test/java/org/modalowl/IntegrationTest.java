@@ -133,6 +133,10 @@ public final class IntegrationTest {
             df.getOWLDifferentIndividualsAxiom(a,b))));
         OWLReasoner reasoner = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
         try {
+            require(reasoner.isConsistent(),"actual key values need not hold at the C witness");
+            m.addAxioms(o,Set.of(
+                df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(a),df.getOWLDataHasValue(value,df.getOWLLiteral("007",integer))),
+                df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(b),df.getOWLDataHasValue(value,df.getOWLLiteral("7.0",decimal)))));
             require(!reasoner.isConsistent(),"cross-world key and canonical literal values");
             m.removeAxiom(o,df.getOWLDifferentIndividualsAxiom(a,b));
             require(reasoner.isConsistent(),"nonbuffering edit");

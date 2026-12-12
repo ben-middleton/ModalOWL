@@ -1,12 +1,12 @@
 # Lean verification of modal OWL 2 EL
 
-This project verifies the reduction in section 4 of [*Subsumption for OWL 2 EL with S4 Possibility and the Role of Property Ranges*](paper/adding-a-possibility-operator-to-el.pdf#page=9). The starting point is a single OWL axiom list. Class assertions hold at the evaluation world and subclass axioms hold throughout its accessible worlds. Given a correct ordinary consistency procedure, [`ModalEL.pointed_profile_ordinary`](ModalEL.lean) proves that the answer has the specified meaning at every point satisfying the ontology. It bounds the number and size of the ordinary queries by polynomials. The semantics allows nested possibility, singleton nominals, varying nonempty object domains and different names for the same object.
+This project verifies the reduction in section 4 of [*Subsumption for OWL 2 EL with S4 Possibility and the Role of Property Ranges*](paper/adding-a-possibility-operator-to-el.pdf#page=9). The starting point is a single OWL axiom list. Class assertions and positive and negative object and data property assertions hold at the evaluation world. Subclass axioms and keys hold throughout its accessible worlds. Given a correct ordinary consistency procedure, [`ModalEL.pointed_profile_ordinary`](ModalEL.lean) proves that the answer has the specified meaning at every point satisfying the ontology. It bounds the number and size of the ordinary queries by polynomials. The semantics allows nested possibility, singleton nominals, varying nonempty object domains and different names for the same object.
 
 **Where polynomial time applies.** The paper proves P-completeness when the chain-range check accounts for equivalent object properties. First treat each equivalence as mutual subproperty inclusions. Then check that every range inherited by the head of a property chain is also inherited by its last role. Section 4.7 proves the cost of the ordinary consistency step on these inputs. The modal reduction and its query bounds hold independently of that condition.
 
 **Why the distinction matters.** The literal test in [OWL 2 EL §2.2.6](https://www.w3.org/TR/owl2-profiles/#Global_Restrictions) follows explicit subproperty axioms. A range on an equivalent property can escape that test. Proposition 1 shows how this admits an EXPTIME-hard fragment even without possibility. [`RangeExample.lean`](ModalEL/RangeExample.lean) verifies the local encoding of a universal restriction and its different outcomes under the two checks. The hardness argument uses the [Horn-ALC reduction in §6.2](https://iccl.inf.tu-dresden.de/w/images/c/cb/TOCL-2011-0035.pdf#page=32).
 
-**Actual and necessary instances.** The [query translation and examples](pointed-membership.md) cover consistency, satisfiability at the point, checking both kinds of membership and computing the necessary class hierarchy. A necessary assertion uses the singleton inclusion `{a} SubClassOf C`. All other logical axiom forms remain necessary.
+**Actual and necessary instances.** The [query translation and examples](pointed-membership.md) cover consistency, satisfiability at the point, checking both kinds of membership and computing the necessary class hierarchy. A necessary assertion uses the singleton inclusion `{a} SubClassOf C`. Use a has-value restriction for `C` to require an edge throughout the accessible worlds.
 
 ## Reproduce the verification
 
@@ -31,7 +31,8 @@ lake env lean --run Replay.lean
 | Statement | Lean declaration |
 | --- | --- |
 | Consistency, actual satisfiability, membership and subclass entailment use the intended test at each point | [`consistency_test`, `satisfiability_test`, `instance_test`, `subclass_test`](ModalEL/PointedOWL.lean) |
-| The original OWL axioms hold at the point exactly when the actual facts and normalized laws hold in their respective scopes | [`split_correct`](ModalEL/PointedOWL.lean) |
+| The split preserves entailment, using a fresh class to guard negative assertions | [`split_correct`, `owl_entails_iff`](ModalEL/PointedOWL.lean) |
+| Property queries test actual membership or the impossibility of an edge at the point | [`object_test`, `data_test`, `negative_object_test`, `negative_data_test`](ModalEL/PointedOWL.lean) |
 | A point test or necessary inclusion reduces to one all-worlds inclusion | [`reduction`](ModalEL/Pointed.lean) and [`translation_correct`](ModalEL/PointedOWL.lean) |
 | Necessary surface laws and their normal forms agree at every world | [`normalize_correct`](ModalEL/Normalization.lean) |
 | Replacing nested diamonds by proxies preserves countermodels in both directions | [`Source.counter_equiv`](ModalEL/Source.lean) |
@@ -51,4 +52,4 @@ The [native reasoner](../src/modal.rs) implements the direct variant in section 
 
 ## Checked examples
 
-The [point examples](ModalEL/PointedExamples.lean) verify the different answers for actual and necessary membership in [the Child and Adult ontology](../examples/actual.ttl). They also exhibit an object that exists only in another possible world. The key example starts with an actual possibility assertion and derives equality of two rigid individuals when their common data value triggers a key at an accessible world. The domain example exhibits a two-world countermodel with two objects in the evaluation world and one in another accessible possible world. A separate theorem proves the same inclusion under the constant-domain assumption. [Examples](ModalEL/Examples.lean)
+The [point examples](ModalEL/PointedExamples.lean) verify the different answers for actual and necessary membership in [the Child and Adult ontology](../examples/actual.ttl). They also exhibit an object that exists only in another possible world. The key example starts with an actual possibility assertion and derives equality of two rigid individuals when singleton inclusions guarantee a common data value that triggers a key at an accessible world. The domain example exhibits a two-world countermodel with two objects in the evaluation world and one in another accessible possible world. A separate theorem proves the same inclusion under the constant-domain assumption. [Examples](ModalEL/Examples.lean)

@@ -2,7 +2,7 @@ import ModalEL.Verification
 
 /-! World-local normalization of OWL 2 EL. Class membership and inclusion
     from a singleton agree within a single world. PointedOWL separates
-    class assertions before normalizing the necessary part of an ontology.
+    class and property assertions before normalizing the necessary part of an ontology.
     Pairwise normalization uses occurrence positions, including repeats. -/
 namespace ModalEL
 variable {v : Vocabulary}

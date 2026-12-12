@@ -31,7 +31,7 @@
 \maketitle
 
 \begin{abstract}
-We extend OWL~2~EL with \textsf{S4} possibility in every class-expression position. At a world, a class assertion records actual membership, while a subclass axiom holds throughout the accessible worlds. In particular, $C(a)$ and $\{a\}\sqsubseteq C$ express actual and necessary membership respectively. We reduce consistency, satisfiability, instance checking and subsumption to polynomially many ordinary consistency tests of polynomial size. The reduction accommodates varying object domains, rigid names, keys and datatypes. Lean verifies the reduction relative to an ordinary consistency procedure. If equivalent object properties are expanded into mutual inclusions before the chain-range check, the decision problems are $\mathsf P$-complete and classification takes polynomial time. The literal check on unexpanded axioms admits an $\mathsf{EXPTIME}$-hard fragment even without possibility.
+We extend OWL~2~EL with \textsf{S4} possibility in every class-expression position. Class assertions and positive and negative property assertions hold at the evaluation world. Subclass axioms and keys hold throughout the accessible worlds. In particular, $C(a)$ and $\{a\}\sqsubseteq C$ express actual and necessary membership respectively. We reduce consistency, satisfiability, instance checking and subsumption to polynomially many ordinary consistency tests of polynomial size. The reduction accommodates varying object domains, rigid names, keys and datatypes. Lean verifies the reduction relative to an ordinary consistency procedure. If equivalent object properties are expanded into mutual inclusions before the chain-range check, the decision problems are $\mathsf P$-complete and classification takes polynomial time. The literal check on unexpanded axioms admits an $\mathsf{EXPTIME}$-hard fragment even without possibility.
 \end{abstract}
 
 \section{Introduction}
@@ -358,7 +358,7 @@ At each world $w$, use the OWL~2 Direct Semantics \cite{direct} on a nonempty ob
  x\in\Delta_w\ \text{and some }v\text{ with }w\preceq v
  \text{ satisfies }x\in C^v .
 \]
-The relation $\preceq$ is reflexive and transitive. The point of evaluation matters for class assertions. Split $\mathcal O$ into the set $\mathcal A$ of \emph{actual instance assertions} and the remaining laws $\mathcal N$. The assertion $\textsf{ClassAssertion}(C\,a)$ is written $C(a)$. In particular, the two OWL forms
+The relation $\preceq$ is reflexive and transitive. Split $\mathcal O$ into the actual assertions $\mathcal A$ and the remaining laws $\mathcal N$. The former comprise class assertions and both positive and negative assertions of object and data properties. The assertion $\textsf{ClassAssertion}(C\,a)$ is written $C(a)$. In particular, the two OWL forms
 \begin{align*}
  \mathbb M,w\models C(a)
    &\iff a^*\in C^w,\\
@@ -367,7 +367,9 @@ The relation $\preceq$ is reflexive and transitive. The point of evaluation matt
 \end{align*}
 express different conditions. The second is a necessary instance assertion. Every necessary instance is actual by reflexivity. An actual instance is allowed to be necessary.
 
-More generally, a law in $\mathcal N$ is true at $w$ just when its local OWL condition holds at every $u$ with $w\preceq u$. Thus $X\sqsubseteq Y$ requires $X^u\subseteq Y^u$ throughout this set, both as a premise and as a conclusion. This convention extends to equivalence, disjointness, keys, property axioms, property assertions and individual equalities and inequalities. For example, a positive property assertion $r(a,b)$ is necessary, whereas the class assertion $(\exists r.\{b\})(a)$ requires the edge at $w$. The two must be distinguished before normalization.
+More generally, a law in $\mathcal N$ is true at $w$ just when its local OWL condition holds at every $u$ with $w\preceq u$. Thus $X\sqsubseteq Y$ requires $X^u\subseteq Y^u$ throughout this set, both as a premise and as a conclusion. This convention extends to equivalence, disjointness, keys, property schema axioms and individual equalities and inequalities.
+
+For an object property $r$, the assertion $r(a,b)$ requires $(a^*,b^*)\in r^w$ and its negative requires $(a^*,b^*)\notin r^w$. For a data property $d$ and literal $\ell$, use the pair $(a^*,\ell^*)$ and the relation $d^w$. Let $V$ denote the corresponding has-value restriction $\exists r.\{b\}$ or $\exists d.\{\ell\}$. The positive assertion is equivalent to $V(a)$. For a necessary requirement use $\{a\}\sqsubseteq V$ or, for a necessary prohibition, $\{a\}\sqcap V\sqsubseteq\bot$.
 
 As in Section~2, consistency requires one point satisfying every axiom, and entailment of $\phi$ requires $\phi$ at every point satisfying the axioms. Satisfiability of $C$ requires a satisfying point $(\mathbb M,w)$ with $C^w\ne\varnothing$. A subclass counterexample can instead be at any accessible world. In particular, transitivity gives
 \[
@@ -419,6 +421,12 @@ $\Diamond\{a\}\sqsubseteq\{a\}$. Its putative translation fails on the two-point
 
 \subsection{From point semantics to one all-worlds query}\label{sec:point}
 
+First express the actual premises as class assertions. Replace each positive property assertion by $V(a)$. For negative assertions use one fresh class $L$ shared by all of them. For each denial at $a$ add $L(a)$ to the actual facts and
+\[
+                  \{a\}\sqcap L\sqcap V\sqsubseteq\bot
+\]
+to the laws. By reflexivity these two conditions exclude the value at the evaluation world. Conversely, any model of the original premises extends to one of the new premises by interpreting $L$ as the entire domain at the evaluation world and as empty elsewhere. This preserves all original expressions, including the question. Henceforth $\mathcal A$ and $\mathcal N$ denote the resulting lists. A positive property query asks for $V(a)$ and a negative one asks whether $\{a\}\sqcap V$ is unsatisfiable at the point.
+
 For the reduction write $\mathcal N\models_g A\sqsubseteq B$ if every \textsf{S4} structure satisfying the local conditions of $\mathcal N$ at every world has $A^v\subseteq B^v$ at every world $v$. This auxiliary problem uses the full signature, including names from the assertions and the query. Define
 \[
  H=\mathop{\vcenter{\hbox{\scalebox{1.45}{$\sqcap$}}}}\limits_{C(a)\in\mathcal A}\exists U.(\{a\}\sqcap C),
@@ -455,11 +463,11 @@ Two features of the construction matter. First, $H\sqcap X\sqsubseteq Y$ alone w
 
 Second, $z$ may be absent from the evaluation world. For example, $P(a)$ together with $\exists U.(\{a\}\sqcap P)\sqsubseteq\{a\}$ forces the evaluation domain to be a singleton. A successor where $P$ is empty can have an extra object, refuting $\top\sqsubseteq\{a\}$. This is why $\exists U$ occurs inside the diamond. No additional named object is needed.
 
-The transformation leaves $\mathcal N$ unchanged. It copies each actual assertion once, introduces at most one fresh class and adds two modal occurrences only for a necessary query with $\mathcal A\ne\varnothing$. The first two rows invert the final Boolean answer. No role axiom or self restriction is added.
+After the initial encoding, the transformation leaves $\mathcal N$ unchanged. In total we use at most two fresh classes, $L$ and $Z$, and add two modal occurrences only for a necessary query with $\mathcal A\ne\varnothing$. The first two rows invert the final Boolean answer. No role axiom or self restriction is added.
 
 \subsection{Local consistency tests}
 
-It remains to decide $\mathcal N\models_g A\sqsubseteq B$ for the translated pair $A,B$. Normalize only the necessary laws. For a property assertion at $a$, let $V$ be the corresponding has-value restriction. Use $\{a\}\sqsubseteq V$ for a positive assertion and $\{a\}\sqcap V\sqsubseteq\bot$ for a negative assertion. Use singleton fillers for has-value restrictions. Split class equivalence into inclusions, disjointness into pairwise inclusions to bottom, and (in)equality into inclusions or disjointness between singletons. Domains become inclusions with an existential on the left. Keep object ranges, chains, object property equivalences and keys explicit. The top data property occurs only as a superproperty of tautological inclusions, which can be discarded \cite[\S11.2]{syntax}.
+It remains to decide $\mathcal N\models_g A\sqsubseteq B$ for the translated pair $A,B$. Normalize only the necessary laws. Use singleton fillers for has-value restrictions. Split class equivalence into inclusions, disjointness into pairwise inclusions to bottom, and (in)equality into inclusions or disjointness between singletons. Domains become inclusions with an existential on the left. Keep object ranges, chains, object property equivalences and keys explicit. The top data property occurs only as a superproperty of tautological inclusions, which can be discarded \cite[\S11.2]{syntax}.
 
 Process acyclic datatype definitions in dependency order. Represent each data range by the set of primitive and singleton leaves whose intersection it denotes. Take unions of these sets at intersection nodes and reuse previously computed sets at references. With $\ell$ distinct decoded literal values this gives at most $19+\ell$ leaves per range \cite[\S2.2.1]{profiles}. This avoids repeated expansion of shared definitions. Order unordered operands consistently so that structurally equal inputs have identical translations.
 
@@ -511,11 +519,11 @@ P_j(b) & G_{i,t}\sqsubseteq \exists U.(\{b\}\sqcap P_j) .
 \end{enumerate}
 At a consistent fixed point report non-subsumption. The last row matters even when the point is distinct from $b$. For example, suppose $A\sqsubseteq\Diamond C$ and $C\sqsubseteq\exists r.(\{b\}\sqcap H)$. At a world containing an $A$, some accessible world has $H(b)$. Hence $b$ satisfies $\Diamond H$ at the original world. Adding $\exists U.(\{b\}\sqcap\Diamond H)\sqsubseteq B$ therefore entails $A\sqsubseteq B$. A procedure that returned facts only about the point would miss the inference about $b$.
 
-A key at a successor can force equality of rigid names. Suppose $D$ has a key consisting of the data property $d$ and the necessary data property assertions give both $a$ and $b$ the same literal value $7$ for $d$. Take one actual instance assertion and two laws,
+A key at a successor can force equality of rigid names. Suppose $D$ has a key consisting of the data property $d$ and the laws $\{a\}\sqsubseteq\exists d.\{7\}$ and $\{b\}\sqsubseteq\exists d.\{7\}$ guarantee the same value at every accessible world. Take one actual instance assertion and two laws,
 \[
  (\Diamond C)(a),\qquad C\sqsubseteq D,\qquad C\sqsubseteq\exists r.(\{b\}\sqcap D).
 \]
-At a point satisfying the assertions, $a$ requires a witness for $C$. At that world both named objects belong to $D$, so the key yields $a=b$. The second saturation operation makes this equality available everywhere. If the ontology asserts that $a$ and $b$ are different, the consistency test of Lemma~\ref{lem:point} fails.
+At a point satisfying the assertions, $a$ requires a witness for $C$. At that world both named objects belong to $D$, so the key yields $a=b$. The second saturation operation makes this equality available everywhere. If the ontology asserts that $a$ and $b$ are different, the consistency test of Lemma~\ref{lem:point} fails. With only $d(a,7)$ and $d(b,7)$ in place of the two value inclusions, the objects can remain distinct. They can both be outside $D$ at the point and have no $d$-values at the witness world.
 
 \begin{lemma}\label{lem:sound}
 If saturation reports subsumption, the queried inclusion holds.
@@ -677,15 +685,15 @@ There are linearly many initial node slots and polynomially many labels, edges, 
 
 \subsection{Scope of the Lean verification}\label{sec:lean}
 
-The accompanying Lean development formalizes the point semantics of Section~\ref{sec:profile} for rigid individual names. The input is the finite, decoded OWL abstract syntax. Datatype compilation is checked separately by \texttt{range\_compile}. The theorem \texttt{Pointed.split\_correct} separates class assertions from the other axioms before normalization. Theorem \texttt{Pointed.reduction} verifies the translation in Lemma~\ref{lem:point}, including the case of no rigid names and no actual assertions.
+The accompanying Lean development formalizes the point semantics of Section~\ref{sec:profile} for rigid individual names. The input is the finite, decoded OWL abstract syntax. Datatype compilation is checked separately by \texttt{range\_compile}. The theorem \texttt{Pointed.split\_correct} separates class and property assertions from the laws and checks the guarded encoding of denials. Theorem \texttt{Pointed.reduction} verifies the translation in Lemma~\ref{lem:point}, including the case of no rigid names and no actual assertions.
 
 The main theorem \texttt{pointed\_profile\_ordinary} assumes an ordinary procedure correct on the exported queries for every fact list of length at most $F$. Under this hypothesis it proves that the answer is true exactly when the corresponding inclusion test holds at all satisfying points, at the point itself for an actual test and throughout the accessible worlds for a necessary test. Theorems \texttt{instance\_test} and \texttt{subclass\_test} identify the two readings with the corresponding OWL consequences. Consistency and satisfiability invert the respective answers for target $\bot$. Neither the correctness equivalence nor the bounds on calls require a range check. The separate preservation results show how each range condition carries over to the local tests.
 
 Let $s$ be the structural input size measured by \texttt{OWLSource.nodes} after datatype compilation and let $q$ be the number of input axioms. Put
 \[
- b=s+2s(s+1)^2(2s+13)+2q+12 .
+ b=s+2s(s+1)^2(2s+13)+8q+12 .
 \]
-The last two terms bound the extra cost of moving the actual assertions into the query and inserting the two modal tests. Let $F_b,T_b$ be $F,T$ with both $m,n$ replaced by $b$. Lean bounds the number of calls by $F_b^2T_b$ and the structural size of each exported query by
+The last two terms bound the extra cost of encoding denials, moving the actual assertions into the query and inserting the two modal tests. Let $F_b,T_b$ be $F,T$ with both $m,n$ replaced by $b$. Lean bounds the number of calls by $F_b^2T_b$ and the structural size of each exported query by
 \[
                     (2b+F_b+4)(b+14).
 \]

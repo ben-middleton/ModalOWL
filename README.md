@@ -126,9 +126,7 @@ Accessibility is reflexive and transitive. These conditions give rise to several
 
 Each possible world has a nonempty object domain. Object domains and interpretations of classes and properties may vary across worlds. All worlds share a data domain. Individual names denote the same objects throughout the model, so `possible {a}` is equivalent to `{a}`. Distinct names may denote the same object.
 
-An ontology is consistent if all its axioms, including imported axioms, hold together at some world in an S4 model. An axiom is entailed if it holds at every such world in every model. Class equivalence and disjointness, property axioms and assertions, keys, and individual equalities and inequalities have the same modal scope as subclass axioms.
-
-> **Class assertions.** In the [Child and Adult example](examples/actual.ttl) ([Manchester syntax](examples/actual.omn)), `:p a :Child .` asserts membership at the actual world. Since the classes are disjoint, `Child SubClassOf possible Adult` requires another possible world in which `p` is an adult. The singleton inclusion `{p} SubClassOf Child` would require membership in every accessible possible world and make this example inconsistent. See the [formal treatment of class assertions](formal-results/pointed-membership.md) for query examples and the interpretation of singleton inclusions.
+An ontology is consistent if all its axioms, including imported axioms, hold together at some world in an S4 model. An axiom is entailed if it holds at every such world in every model. Class equivalence, disjointness, and property laws such as domains, ranges, and functionality apply in every accessible world. See [ABox semantics](#abox-semantics) for the scope of assertions about individuals.
 
 ### Profile restrictions and diagnostics
 
@@ -146,6 +144,54 @@ Suggestion: Use DisjointClasses(Storm ForecastedStorm).
 
 The reasoner leaves the ontology unchanged. A suggested revision may affect other entailments, particularly when it introduces a property range.
 
+## ABox semantics
+
+The **ABox** describes individual objects. ModalOWL evaluates all class assertions and all positive and negative property assertions together at one world, called the **actual world**. Imported assertions apply at that same world. The same facts may hold in other accessible worlds. Their assertion alone imposes no requirement on those worlds.
+
+### Class assertions
+
+In the [Child and Adult example](examples/actual.ttl) ([Manchester syntax](examples/actual.omn)), `:p a :Child .` says that `p` is a child at the actual world. The law `Child SubClassOf possible Adult` requires a world where that same individual is an adult. Since `Child` and `Adult` are disjoint, this must be another accessible world.
+
+```sh
+./modalowl instance examples/actual.omn p Child              # true
+./modalowl instance examples/actual.omn p Adult              # false
+./modalowl instance examples/actual.omn p 'possible Adult'   # true
+./modalowl subclass examples/actual.omn '{p}' Child          # false
+```
+
+The last query asks whether `p` must be a child in **every accessible world**. Adding `{p} SubClassOf Child` to the example would make it inconsistent because the law would also apply in the world where `p` is an adult.
+
+### Object and data property assertions
+
+The [train example](examples/properties.omn) uses all four kinds of property assertion. Each entry in the Manchester `Facts:` list has `train` as its subject.
+
+| Assertion | Manchester fact | Meaning at the actual world |
+| --- | --- | --- |
+| Positive object property | `:at :north` | The train is at North. |
+| Negative object property | `not :at :south` | The train is absent from South. |
+| Positive data property | `:platform 1` | The train has platform number 1. |
+| Negative data property | `not :platform 2` | The train cannot have platform number 2 here. |
+
+The train also has type `possible (AtSouth and (platform value 2))`. Both conditions must hold together in some accessible world. The negative facts exclude each condition at the actual world.
+
+```sh
+./modalowl consistent examples/properties.omn                                      # true
+./modalowl instance examples/properties.omn train 'at value north'                  # true
+./modalowl subclass examples/properties.omn '{train}' 'at value north'              # false
+./modalowl satisfiable examples/properties.omn '{train} and (platform value 2)'     # false
+./modalowl instance examples/properties.omn train 'possible (platform value 2)'     # true
+```
+
+Under the open-world assumption, a missing fact can be unknown. To check a positive assertion, use `instance` with a `value` restriction. To check a negative assertion, ask whether the individual could have that value at the actual world. A `false` answer to the `satisfiable` query above establishes the denial. A `false` answer to an `instance` query alone would leave that question open.
+
+### Necessary facts and keys
+
+Use a singleton class on the left of a subclass axiom to impose a requirement throughout the accessible worlds. For example, `{train} SubClassOf at value north` requires the train to be at North in every accessible world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
+
+**Keys remain necessary.** A key compares values within each accessible world. If two names satisfy a key's conditions in any one world, they denote the same object everywhere because names are rigid. Values asserted at the actual world need not be present together in another world. Individual equalities and inequalities also hold throughout the accessible worlds.
+
+See the [formal semantics and query translation](formal-results/pointed-membership.md) for the precise entailment tests.
+
 ## Polynomial classification
 
 ### Subsumption tests
@@ -154,7 +200,7 @@ To test `X SubClassOf Y`, the reasoner introduces an object of type `X` and appl
 
 The [modal algorithm](src/modal.rs) assigns a proxy to each modal subexpression. A requirement of the form `possible C` can activate a separate test for membership in `C`, either for an arbitrary object or for a named individual. Each test maintains a local completion graph. Results propagate back to the objects that required the possibility, and equalities between individual names propagate to every active test.
 
-When the ontology contains class assertions, a separate test represents the world satisfying those assertions. Only named objects must be shared with the subclass test. This permits a counterexample to an inclusion to involve an object absent from the actual world. [Section 4.5 of the paper](formal-results/paper/adding-a-possibility-operator-to-el.pdf#page=16) describes the direct algorithm.
+When the ontology contains actual assertions, a separate test represents the world satisfying those assertions. Only named objects must be shared with the subclass test. This permits a counterexample to an inclusion to involve an object absent from the actual world. [Section 4.5 of the paper](formal-results/paper/adding-a-possibility-operator-to-el.pdf#page=16) describes the direct algorithm.
 
 ### Completion and reuse
 
@@ -162,11 +208,11 @@ The Rust `Classifier` [indexes rules](src/rules.rs) once per batch. Each new lab
 
 The graph distinguishes self-loops from cycles between templates. Nominals and keys on named individuals can merge nodes. Data witnesses carry a finite datatype mask and an optional decoded literal value. Functional properties force compatible witnesses for the same subject to merge and expose contradictions between incompatible requirements.
 
-Tests without rigid names can reuse results from other possible worlds across queries. After a consistency check, the [independence check](src/rules.rs) permits a query without names to run in a separate component when the ontology has no class assertions, the universal role cannot connect components, and only nominal subjects can require expressions containing individual names.
+Tests without rigid names can reuse results from other possible worlds across queries. After a consistency check, the [independence check](src/rules.rs) permits a query without names to run in a separate component when the ontology has no actual assertions, the universal role cannot connect components, and only nominal subjects can require expressions containing individual names.
 
 ### Complexity
 
-For `m` modal subexpressions and `n` rigid names, the direct algorithm uses at most `2 + m(1+n)` tests. The additional test for class assertions contributes at most `mn` transfers of named memberships beyond the usual `n² + m(1+n)(m+n+mn)` equality and transfer entries.
+For `m` modal subexpressions and `n` rigid names, the direct algorithm uses at most `2 + m(1+n)` tests. The additional test for actual assertions contributes at most `mn` transfers of named memberships beyond the usual `n² + m(1+n)(m+n+mn)` equality and transfer entries.
 
 For `q` compiled expressions and `r` roles, each local graph contains O(q) nodes, O(q²) class labels, and O(rq²) edges. At most O(q) object merges occur. Between merges, each pass that changes the graph adds a fact. Property-chain evaluation composes sets of endpoints at each position, and each data-witness merge reduces the number of witnesses. Both the cost per pass and the number of passes are polynomial. Repeating the procedure for all named classes preserves the polynomial bound.
 
@@ -178,7 +224,7 @@ The [OWLAPI adapter](protege/src/main/java/org/modalowl/ModalReasoner.java) supp
 
 | Method | Result |
 | --- | --- |
-| `isEntailed` | Entailment of subclass axioms and class assertions, including mixed batches |
+| `isEntailed` | Entailment of subclass axioms, class assertions, and positive and negative object and data property assertions, including mixed batches |
 | `getBottomClassNode`, `getUnsatisfiableClasses` | Classes necessarily equivalent to bottom |
 | `isSatisfiable` | Satisfiability at a world satisfying the ontology |
 | `getTypes`, `getInstances` | Entailed memberships, with direct results filtered using the class hierarchy |

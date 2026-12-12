@@ -117,6 +117,34 @@ fn actual_equality_reaches_a_successor_and_returns_through_keys() {
     compare_translation(&o);
 }
 
+#[test]
+fn a_successor_key_can_make_actual_edges_clash() {
+    let mut o = Ontology::default();
+    let a = o.add(Nominal);
+    let b = o.add(Nominal);
+    let edge = o.add(Some(2, b));
+    let marker = o.add(Atom);
+    let clash = o.add(And(vec![marker, a, edge]));
+    o.inclusions.insert((clash, BOTTOM));
+    // Deny r(a,b) and require r(b,b) at the point. At a successor a
+    // can also have that edge, without b necessarily retaining its loop.
+    let possible = o.add(Possible(edge));
+    o.actual.extend([(a, marker), (b, edge), (a, possible)]);
+    o.keys.push(Key {
+        class: TOP,
+        objects: vec![2],
+        data: vec![],
+    });
+    assert!(Classifier::new(&o).is_consistent());
+    compare_translation(&o);
+
+    // Requiring the loop everywhere triggers the key at the witness.
+    // The rigid equality a=b contradicts the denial back at the point.
+    o.inclusions.insert((b, edge));
+    assert!(!Classifier::new(&o).is_consistent());
+    compare_translation(&o);
+}
+
 // An independent implementation of the Lean query translation. The native
 // method seeds two trials directly and must agree on all input expressions.
 fn compare_translation(o: &Ontology) {

@@ -1,26 +1,28 @@
-# Actual and necessary class membership in ModalOWL
+# Actual assertions and necessary laws in ModalOWL
 
-ModalOWL evaluates an ontology at a world. A class assertion gives membership there. A subclass axiom constrains every accessible world. The [paper](paper/adding-a-possibility-operator-to-el.pdf#page=9) proves that each individual decision reduces to **one** query in an auxiliary logic with laws at every world. This note describes the translation, the computational bounds, and the direct implementation.
+ModalOWL evaluates an ontology at a world. Class and property assertions describe that world. A subclass axiom constrains every accessible world. The [paper](paper/adding-a-possibility-operator-to-el.pdf#page=9) proves that each individual decision reduces to **one** query in an auxiliary logic with laws at every world. This note describes the translation, the computational bounds, and the direct implementation.
 
 ## Truth at a world
 
-Use the paper's S4 models, with reflexive, transitive accessibility $R$, varying nonempty domains, and rigid, total individual names. Split a finite ontology into necessary laws $N$ and actual class assertions $A$. Write $a^*$ for the object denoted by $a$. At a point $(M,w)$,
+Use the paper's S4 models, with reflexive, transitive accessibility $R$, varying nonempty domains, and rigid, total individual names. Split a finite ontology into necessary laws $N$ and actual assertions $A$. Write $a^*$ for the object denoted by $a$. At a point $(M,w)$,
 
 - Actual $C(a)$ means $a^* \in C^w$.
 - Necessary $C(a)$ means $a^* \in C^u$ for all $u$ with $wRu$. Write this as $\{a\}\sqsubseteq C$.
 - $X\sqsubseteq Y$ means $X^u\subseteq Y^u$ for **every** $u$ with $wRu$, both as a premise and as a conclusion.
 
-A point satisfies the ontology when all of $A$ hold together at $w$ and every law in $N$ holds at each accessible world. Consistency means that such a point exists. Entailment of $p$ means that at every such point, $p$ is true **at that point**, using the truth clauses above. Worlds outside the part reachable from $w$ are unrestricted. All other logical axiom forms, including positive and negative property assertions and keys, are necessary.
+A point satisfies the ontology when all of $A$ hold together at $w$ and every law in $N$ holds at each accessible world. Consistency means that such a point exists. Entailment of $p$ means that at every such point, $p$ is true **at that point**, using the truth clauses above. Worlds outside the part reachable from $w$ are unrestricted. The actual assertions include both signs of object and data property assertions. All remaining logical axiom forms, including keys, are necessary.
 
 Reflexivity makes every necessary instance actual. An actual instance may also be necessary. It carries no requirement to lose membership elsewhere. Transitivity gives $X\sqsubseteq Y \Rightarrow \Diamond X\sqsubseteq\Diamond Y$ even when actual assertions are among the premises. No general box constructor is added to class expressions.
 
-The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) separates `ClassAssertion(C a)` from `SubClassOf(ObjectOneOf(a) C)` **before** [normalization](ModalEL/PointedOWL.lean). The former is actual and the latter is necessary. For a property value, `ClassAssertion(ObjectHasValue(r b) a)` only requires the edge at the point, while `ObjectPropertyAssertion(r a b)` requires the edge at all accessible worlds.
+The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) separates `ClassAssertion(C a)` from `SubClassOf(ObjectOneOf(a) C)` **before** [normalization](ModalEL/PointedOWL.lean). The former is actual and the latter is necessary. For properties, let $V$ be `ObjectHasValue(r b)` or `DataHasValue(d l)`. The positive property assertion at $a$ is equivalent to $V(a)$. Its negative requires $a^*\notin V^w$. An unknown value need not be excluded. To check a negative assertion, test whether $\{a\}\sqcap V$ is unsatisfiable at the point. To require or forbid the value at every accessible world, use $\{a\}\sqsubseteq V$ or $\{a\}\sqcap V\sqsubseteq\bot$, respectively.
 
 For example, let the laws be $\mathsf{Child}\sqcap\mathsf{Adult}\sqsubseteq\bot$ and $\mathsf{Child}\sqsubseteq\Diamond\mathsf{Adult}$. With actual $\mathsf{Child}(p)$ there is a model with two worlds $wRu$ and the reflexive edges. At $w$, $p$ is a child only. At $u$, $p$ is an adult only. Necessary $\mathsf{Child}(p)$ makes these laws inconsistent because $p$ would have to be both a child and an adult at $u$. [Checked models and proofs](ModalEL/PointedExamples.lean)
 
 ## One auxiliary all-worlds query
 
-Use the combined signature of the laws, assertions and question. Keep all names, including those occurring only in assertions. Normalize only $N$ as global axioms. For $A = [C_i(a_i)]$, form the class expression
+Use the combined signature of the laws, assertions and question. Keep all names, including those occurring only in assertions. First replace positive property assertions by actual has-value assertions. For negative assertions choose a single fresh class $L$. For each denied value at $a$, put $L(a)$ in $A$ and $\{a\}\sqcap L\sqcap V\sqsubseteq\bot$ in $N$. The nominal restricts this prohibition to its subject. Reflexivity enforces the denial at the point. Conversely, any original model can interpret $L$ as the full domain at the point and the empty set elsewhere. No original expression changes its interpretation.
+
+Normalize only the resulting $N$ as global axioms. For $A = [C_i(a_i)]$, form the class expression
 
 $$
 H=\mathop{\sqcap}_i \exists U.(\{a_i\}\sqcap C_i),
@@ -62,7 +64,7 @@ Actual facts can also affect necessary consequences. Given $P\sqcap\Diamond Q\sq
 
 ## Computational bounds
 
-The translation leaves the law list unchanged. It adds at most one class name and no role, individual, range, chain or self restriction. With indexed symbols the extra tree size is at most $12+\sum_i (5+|C_i|)$ nodes. It preserves both chain-range checks and the permitted roles for self restrictions.
+The initial encoding adds one guarded inclusion per denial. The full translation adds at most two class names ($L$ and $Z$) and no role, individual, range, chain or self restriction. After encoding, the extra query tree size is at most $12+\sum_i (5+|C_i|)$ nodes. It preserves both chain-range checks and the permitted roles for self restrictions.
 
 The nominal-free fragment in section 3 of the paper has no individual assertions, so its single-classification procedure is unaffected. For the full language the bounds below apply to the questions in the table. The semantic definition of entailment by itself gives no time bound for additional query languages.
 
@@ -97,7 +99,7 @@ The last two answers use different worlds. Disjointness prevents `p` from being 
 
 The [Rust implementation](../src/modal.rs) uses the direct variant in [section 4.5](paper/adding-a-possibility-operator-to-el.pdf#page=16). Actual assertions seed only the evaluation test. A necessary query with actual premises seeds a separate test at a reachable world with the candidate subclass. The tests share rigid names and propagate equalities. A possibility on a named object in the second test is also true at the first by transitivity. No other identity across this edge is required. The second point may be new. When $A$ is empty, one initial test suffices.
 
-The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) emits `actual` for class assertions and `sub` for inclusions. The [native protocol](../src/protocol.rs) reserves IDs `0` and `1` for top and bottom. Successive `def` lines allocate concept IDs starting at `2`. This complete batch encodes the example with `p`, `Child` and `Adult` at IDs 2, 3 and 4.
+The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) emits `actual` for class assertions, positive has-value facts and private marker memberships. It emits `sub` for inclusions, including the guarded denials. The [native protocol](../src/protocol.rs) reserves IDs `0` and `1` for top and bottom. Successive `def` lines allocate concept IDs starting at `2`. This complete batch encodes the example with `p`, `Child` and `Adult` at IDs 2, 3 and 4.
 
 ```text
 def nom

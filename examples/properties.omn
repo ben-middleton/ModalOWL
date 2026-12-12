@@ -1,0 +1,21 @@
+Prefix: : <https://example.org/properties#>
+Ontology: <https://example.org/properties>
+
+ObjectProperty: :at
+
+DataProperty: :platform
+    Characteristics: Functional
+
+Class: :AtNorth
+    EquivalentTo: :at value :north
+    DisjointWith: :AtSouth
+
+Class: :AtSouth
+    EquivalentTo: :at value :south
+
+Individual: :north
+Individual: :south
+
+Individual: :train
+    Facts: :at :north, not :at :south, :platform 1, not :platform 2
+    Types: possible (:AtSouth and (:platform value 2))

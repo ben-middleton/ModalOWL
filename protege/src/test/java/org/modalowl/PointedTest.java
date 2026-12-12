@@ -70,6 +70,7 @@ final class PointedTest {
         satisfiability();
         aliases();
         propertyAssertions();
+        propertyDocuments();
         ordinaryManchester();
         importClosure();
     }
@@ -94,11 +95,66 @@ final class PointedTest {
             for (OWLAxiom law : laws) require(!reasoner.isEntailed(law),"has-value promoted to necessary membership");
             require(reasoner.getInstances(objectType,false).containsEntity(a),"actual value restriction instance");
             m.removeAxioms(o,facts);
-            m.addAxioms(o,Set.of(df.getOWLObjectPropertyAssertionAxiom(r,a,b),df.getOWLDataPropertyAssertionAxiom(d,a,value)));
-            require(reasoner.isEntailed(laws) && reasoner.isEntailed(facts),"necessary property assertions imply actual values");
-            m.addAxiom(o,df.getOWLNegativeObjectPropertyAssertionAxiom(r,a,b));
-            require(!reasoner.isConsistent(),"negative property assertion");
+            Set<OWLAxiom> positive = Set.of(df.getOWLObjectPropertyAssertionAxiom(r,a,b),
+                df.getOWLDataPropertyAssertionAxiom(d,a,value));
+            Set<OWLAxiom> negative = Set.of(df.getOWLNegativeObjectPropertyAssertionAxiom(r,a,b),
+                df.getOWLNegativeDataPropertyAssertionAxiom(d,a,value));
+            for (OWLAxiom fact : negative) require(!reasoner.isEntailed(fact),"missing value is unknown");
+            m.addAxioms(o,positive);
+            require(reasoner.isEntailed(positive) && reasoner.isEntailed(facts),"property assertions give actual values");
+            for (OWLAxiom law : laws) require(!reasoner.isEntailed(law),"property assertion promoted to a law");
+            for (OWLAxiom fact : negative) {
+                require(!reasoner.isEntailed(fact),"positive edge excluded");
+                m.addAxiom(o,fact);
+                require(!reasoner.isConsistent(),"opposite assertions clash at the point");
+                m.removeAxiom(o,fact);
+            }
+            m.removeAxioms(o,positive);
+            m.addAxioms(o,negative);
+            for (OWLClassExpression type : List.of(objectType,dataType)) {
+                OWLClassExpression edge = df.getOWLObjectIntersectionOf(one,type);
+                require(!reasoner.isSatisfiable(edge),"denied value at the point");
+                require(!reasoner.isEntailed(df.getOWLSubClassOfAxiom(edge,df.getOWLNothing())),
+                    "denial promoted to a law");
+            }
+            OWLAxiom future = df.getOWLClassAssertionAxiom(possible(df.getOWLObjectIntersectionOf(objectType,dataType)),a);
+            OWLAxiom other = df.getOWLObjectPropertyAssertionAxiom(r,b,b);
+            m.addAxioms(o,Set.of(future,other,df.getOWLNegativeDataPropertyAssertionAxiom(d,b,value)));
+            require(reasoner.isConsistent(),"denied edges can hold at a successor and on other subjects");
+            require(reasoner.isEntailed(negative),"actual negative assertions");
+            for (OWLAxiom fact : negative)
+                require(reasoner.isEntailmentCheckingSupported(fact.getAxiomType())
+                    && reasoner.isEntailed(Set.of(fact,future,other)),"mixed assertion query");
+            for (OWLAxiom fact : positive)
+                require(reasoner.isEntailmentCheckingSupported(fact.getAxiomType())
+                    && !reasoner.isEntailed(fact),"possible edge is not actual");
+            m.addAxiom(o,df.getOWLSameIndividualAxiom(a,b));
+            require(!reasoner.isConsistent(),"denial applies to aliases");
         } finally { reasoner.dispose(); }
+    }
+
+    private static void propertyDocuments() throws Exception {
+        OWLOntologyManager m = manager();
+        OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/properties.omn"));
+        Set<OWLAxiom> facts = new HashSet<>();
+        for (OWLAxiom axiom : o.getLogicalAxioms())
+            if (axiom instanceof OWLPropertyAssertionAxiom) facts.add(axiom);
+        require(facts.size() == 4,"all four property facts parsed");
+        for (OWLDocumentFormat format : List.of(new ManchesterSyntaxDocumentFormat(),
+                new RDFXMLDocumentFormat(),new TurtleDocumentFormat())) {
+            StringDocumentTarget out = new StringDocumentTarget();
+            m.saveOntology(o,format,out);
+            OWLOntology copy = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(out.toString()));
+            require(copy.getLogicalAxioms().equals(o.getLogicalAxioms()),"property round trip " + format);
+            OWLReasoner r = new ReasonerInfo.Factory().createReasoner(copy);
+            try {
+                r.precomputeInferences(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
+                require(r.isConsistent() && r.isEntailed(facts),"actual property facts in " + format);
+                Expressions e = new Expressions(copy);
+                require(!r.isEntailed(df.getOWLSubClassOfAxiom(e.parse("{train}"),e.parse("at value north"))),
+                    "the train can leave North in " + format);
+            } finally { r.dispose(); }
+        }
     }
 
     private static void ordinaryManchester() throws Exception {
