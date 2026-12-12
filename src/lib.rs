@@ -1,4 +1,5 @@
-//! The finite vocabulary of one normalized, import-closed modal EL ontology.
+//! A pointed S4 ontology. Class assertions hold at the evaluation world.
+//! Inclusions and the remaining laws hold throughout its accessible worlds.
 //! Concept numbers 0 and 1 denote top and bottom, respectively.
 mod local;
 mod modal;
@@ -65,6 +66,9 @@ pub struct Key {
 #[derive(Clone)]
 pub struct Ontology {
     pub concepts: Vec<Concept>,
+    /// (nominal, class expression) pairs required together at the evaluation world.
+    pub actual: BTreeSet<(Id, Id)>,
+    /// Necessary inclusions. A nominal on the left asserts necessary membership.
     pub inclusions: BTreeSet<(Id, Id)>,
     pub chains: Vec<(Vec<Id>, Id)>,
     pub ranges: Vec<(Id, Id)>,
@@ -78,6 +82,7 @@ impl Default for Ontology {
     fn default() -> Self {
         Self {
             concepts: vec![Concept::Top, Concept::Bottom],
+            actual: Default::default(),
             inclusions: Default::default(),
             chains: vec![],
             ranges: vec![],
@@ -96,7 +101,7 @@ impl Ontology {
         id
     }
 
-    /// All input expressions subsuming lhs, including all of them in case of a clash.
+    /// All necessary superclasses of lhs, including all expressions in case of a clash.
     pub fn superclasses(&self, lhs: Id) -> BTreeSet<Id> {
         Classifier::new(self).superclasses(lhs)
     }

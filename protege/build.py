@@ -73,7 +73,7 @@ def build():
                     *map(str, sorted(src.glob('java/**/*.java')))], check=True)
     headers = {
         'Bundle-ManifestVersion': '2', 'Bundle-SymbolicName': 'org.modalowl;singleton:=true',
-        'Bundle-Version': '0.4.3', 'Bundle-Category': 'protege', 'Bundle-Name': 'Modal OWL 2 EL',
+        'Bundle-Version': '0.5.0', 'Bundle-Category': 'protege', 'Bundle-Name': 'Modal OWL 2 EL',
         'Require-Bundle': 'org.protege.editor.owl,org.protege.editor.core.application,org.semanticweb.owl.owlapi,org.semanticweb.hermit,com.google.guava',
         'Import-Package': 'org.slf4j,javax.xml.parsers,javax.xml.datatype,javax.xml.namespace,org.xml.sax,org.xml.sax.helpers,org.xml.sax.ext,org.w3c.dom,javax.xml.validation,javax.xml.transform,javax.xml.transform.dom,javax.xml.transform.stream',
         'Bundle-ClassPath': ','.join(['.'] + ['lib/' + j.name for j in embedded])

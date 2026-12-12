@@ -1,8 +1,9 @@
 import ModalEL.Verification
 
-/-! Logical surface forms of OWL 2 EL that are expressed by the normalized
-statements. Pairwise normalization uses occurrence positions, so repeated list
-members are treated correctly. -/
+/-! World-local normalization of OWL 2 EL. Class membership and inclusion
+    from a singleton agree within a single world. PointedOWL separates
+    class assertions before normalizing the necessary part of an ontology.
+    Pairwise normalization uses occurrence positions, including repeats. -/
 namespace ModalEL
 variable {v : Vocabulary}
 
@@ -118,6 +119,7 @@ structure OWLSource (v : Vocabulary) where
   rhs : Expr v
 
 def OWLSource.normalize (o : OWLSource v) : Source v := ⟨o.axioms.flatMap OWLAxiom.normalize,o.lhs,o.rhs⟩
+/-- Countermodel for the auxiliary problem with laws at every world. -/
 def OWLSource.counter {m d} (o : OWLSource v) (f : Frame (v.sig m) d) :=
   (∀ w a, a ∈ o.axioms → a.trueAt f w) ∧ ∃ w x, o.lhs.eval f w x ∧ ¬o.rhs.eval f w x
 

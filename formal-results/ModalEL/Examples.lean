@@ -1,4 +1,4 @@
-import ModalEL.Normalization
+import ModalEL.PointedOWL
 import ModalEL.Datatypes
 
 namespace ModalEL.Examples
@@ -20,37 +20,40 @@ def keyExample : OWLSource keyVocab where
   lhs := .nom a
   rhs := .nom b
 
-theorem keyExample_entails {m d} (f : Frame (keyVocab.sig m) d) : ¬keyExample.counter f := by
-  rintro ⟨laws,w,x,hx,hne⟩
-  have useAt (v : f.World) := laws v
-  simp only [keyExample,List.forall_mem_cons] at useAt
-  obtain ⟨u,_,y,hPlace,hC⟩ := (useAt w).2.2.2.1
+theorem keyExample_entails {m} (d : DataMap (keyVocab.sig m)) :
+    Pointed.OWLEntails keyExample .necessary d := by
+  intro f w laws t _ x hx
+  simp only [keyExample,List.forall_mem_cons,Pointed.holds] at laws
+  obtain ⟨u,wu,y,hPlace,hC⟩ := laws.2.2.2.1
   have ha : y = (f.loc u).name a :=
     f.inj u (hPlace.symm.trans (f.rigid w u (0 : Fin 2)))
   subst y
-  have hDa := (useAt u).2.2.2.2.1 _ hC
-  obtain ⟨z,_,hb,hDb⟩ := (useAt u).2.2.2.2.2.1 _ hC
+  have hDa := laws.2.2.2.2.1 u wu _ hC
+  obtain ⟨z,_,hb,hDb⟩ := laws.2.2.2.2.2.1 u wu _ hC
   change z = (f.loc u).name b at hb
   subst z
-  have eq := (useAt u).1 _ _ hDa hDb ((f.loc u).named_ok a) ((f.loc u).named_ok b)
+  have eq := laws.1 u wu _ _ hDa hDb ((f.loc u).named_ok a) ((f.loc u).named_ok b)
     (fun _ h => False.elim (List.not_mem_nil h)) (by
       intro r hr
       obtain rfl := List.mem_singleton.mp hr
-      exact ⟨d.lit (0 : Fin 1),(useAt u).2.1,(useAt u).2.2.1⟩)
-  change x = (f.loc w).name a at hx
-  exact hne (hx.trans (f.inj w ((f.rigid w u (0 : Fin 2)).trans
-    ((congrArg (f.place u) eq).trans (f.rigid u w (1 : Fin 2))))))
+      exact ⟨d.lit (0 : Fin 1),laws.2.1 u wu,laws.2.2.1 u wu⟩)
+  change x = (f.loc t).name a at hx
+  exact hx.trans (f.inj t ((f.rigid t u (0 : Fin 2)).trans
+    ((congrArg (f.place u) eq).trans (f.rigid u t (1 : Fin 2)))))
 
-theorem keyExample_classifies (d : DataMap (Slots keyExample.normalize.table)) {oracle}
-    (ok : CorrectOnQueries d keyExample.normalize.compile oracle) :
-    (keyExample.normalize.decideSubsumption oracle).1 = true :=
-  (verifyOWL _ d ok).2 (fun ⟨f,h⟩ => keyExample_entails f h)
+def keyQuery := Pointed.translate keyExample .necessary
+
+theorem keyExample_classifies (d : DataMap (Slots keyQuery.table)) {oracle}
+    (ok : CorrectOnQueries d keyQuery.compile oracle) :
+    (keyQuery.decideSubsumption oracle).1 = true :=
+  (verification _ d ok).2 ((Pointed.translation_correct keyExample rfl .necessary d).1
+    (keyExample_entails d))
 
 def domainVocab : Vocabulary := ⟨1,0,0⟩
 private def oneName : Individual domainVocab := .inl (0 : Fin 1)
 
 def domainExample : OWLSource domainVocab where
-  axioms := [.classMember oneName (.diamond (.atom 0)),
+  axioms := [.core (classAssertion oneName (.diamond (.atom 0))),
     .core (.sub (.someR .top (.conj (.nom oneName) (.atom 0))) (.nom oneName))]
   lhs := .top
   rhs := .nom oneName
@@ -82,7 +85,10 @@ theorem varying_domains_counter {m} (d : DataMap (domainVocab.sig m)) :
   · intro w k hk
     simp only [domainExample,List.mem_cons,List.not_mem_nil,or_false] at hk
     rcases hk with rfl|rfl
-    · exact ⟨true,by cases w <;> simp [twoWorlds],fixed true,rfl,rfl⟩
+    · intro x hx
+      change x = fixed w at hx
+      subst x
+      exact ⟨true,by cases w <;> simp [twoWorlds],fixed true,rfl,rfl⟩
     · rintro x ⟨y,_,_,hw⟩
       change w = true at hw
       exact Subtype.ext (x.property.resolve_right (by simp [hw]))
@@ -95,7 +101,7 @@ theorem constant_domains_entail {m d} (f : Frame (domainVocab.sig m) d)
   rintro ⟨laws,w,x,_,hne⟩
   have atWorld (u) := laws u
   simp only [domainExample,List.forall_mem_cons] at atWorld
-  obtain ⟨u,_,z,eq,hK⟩ := (atWorld w).1
+  obtain ⟨u,_,z,eq,hK⟩ := (atWorld w).1 _ rfl
   have hz : z = (f.loc u).name oneName := f.inj u (eq.symm.trans (f.rigid w u (0 : Fin 1)))
   obtain ⟨y,hy⟩ := constant w u x
   have eqName := (atWorld u).2.1 y ⟨z,trivial,hz,hK⟩

@@ -26,6 +26,7 @@ import org.protege.editor.owl.ui.clsdescriptioneditor.*;
 import org.protege.editor.owl.ui.editor.OWLObjectEditor;
 import org.protege.editor.owl.ui.frame.*;
 import org.protege.editor.owl.ui.frame.cls.*;
+import org.protege.editor.owl.ui.frame.individual.*;
 import org.protege.editor.owl.ui.renderer.KeywordColourMap;
 import org.protege.editor.owl.ui.tree.OWLObjectTreeNode;
 import org.protege.editor.owl.ui.view.objectproperty.OWLObjectPropertyHierarchyViewComponent;
@@ -67,12 +68,27 @@ public final class EditorUITest {
                 checkOpenManager("examples/weather.ttl");
             }
             checkOpenManager("examples/weather.omn");
+            checkActualMembership();
             OWLOntologyManager reader = OWLManager.createOWLOntologyManager();
             OWLOntology plain = reader.loadOntologyFromOntologyDocument(new StringDocumentSource(
                 "@prefix owl: <http://www.w3.org/2002/07/owl#> . <urn:test:plain> a owl:Ontology ."));
             require(!(reader.getOntologyFormat(plain) instanceof ModalFormats.Format),"ordinary Turtle parser");
         }
         checkUnregistered();
+    }
+
+    private static void checkActualMembership() throws Exception {
+        OWLOntology o = OWLManager.createOWLOntologyManager()
+            .loadOntologyFromOntologyDocument(new File("examples/actual.ttl"));
+        Expressions expressions = new Expressions(o);
+        OWLNamedIndividual p = expressions.getOWLIndividual("p");
+        OWLClass person = expressions.getOWLClass("Person");
+        OWLReasoner r = new ReasonerInfo.Factory().createReasoner(o);
+        try {
+            require(r.isConsistent() && r.getInstances(person,false).containsEntity(p),"packaged actual membership");
+            require(!r.getSuperClasses(expressions.parse("{p}"),false).containsEntity(person),
+                "packaged singleton subclass");
+        } finally { r.dispose(); }
     }
 
     private static void checkPropertyFilters(OWLModelManager model) throws Exception {
@@ -299,6 +315,19 @@ public final class EditorUITest {
             require(!field.isWellFormed(),"missing operand accepted");
         } finally { frame.dispose(); }
 
+        OWLNamedIndividual p = df.getOWLNamedIndividual(IRI.create("urn:test:ui#p"));
+        model.applyChange(new AddAxiom(o,df.getOWLDeclarationAxiom(p)));
+        OWLIndividualFrame individual = new OWLIndividualFrame(kit);
+        individual.setRootObject(p);
+        try {
+            OWLObjectEditor<OWLClassExpression> editor = section(individual,OWLClassAssertionAxiomTypeFrameSection.class).getEditor();
+            ExpressionEditor<?> field = findField(editor.getEditorComponent());
+            field.setText("C");
+            require(field.isWellFormed() && c.equals(editor.getEditedObject()),"actual type editor");
+            editor.getHandler().handleEditingFinished(editor.getEditedObjects());
+            require(o.containsAxiom(df.getOWLClassAssertionAxiom(c,p)),"actual type commit");
+        } finally { individual.dispose(); }
+        OWLSubClassOfAxiom necessary = df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(p),possibleC);
         OWLGeneralClassAxiomsFrame general = new OWLGeneralClassAxiomsFrame(kit,manager);
         general.setRootObject(o);
         try {
@@ -309,6 +338,11 @@ public final class EditorUITest {
             require(field.isWellFormed() && gci.equals(editor.getEditedObject()),"complete GCI");
             editor.getHandler().handleEditingFinished(editor.getEditedObjects());
             require(o.containsAxiom(gci),"GCI commit");
+            OWLObjectEditor<OWLClassAxiom> membership = section(general,OWLGeneralClassAxiomsFrameSection.class).getEditor();
+            setModalText(findField(membership.getEditorComponent()),"{p} SubClassOf possible C");
+            require(necessary.equals(membership.getEditedObject()),"necessary instance editor");
+            membership.getHandler().handleEditingFinished(membership.getEditedObjects());
+            require(o.containsAxiom(necessary),"necessary instance commit");
         } finally { general.dispose(); }
         OWLExpressionCheckerFactory checkers = model.getOWLExpressionCheckerFactory();
         require(checkers.getOWLClassExpressionSetChecker().createObject("A, possible C").equals(Set.of(a,possibleC)),"class expression list");
@@ -325,14 +359,20 @@ public final class EditorUITest {
         OWLOntology reopened = reader.loadOntologyFromOntologyDocument(new StringDocumentSource(saved.toString()));
         require(reopened.getLogicalAxioms().equals(o.getLogicalAxioms()),"UI-authored axioms on disk");
         OWLReasoner reasoner = new ReasonerInfo.Factory().createReasoner(reopened);
-        try { require(reasoner.isConsistent() && reasoner.isEntailed(df.getOWLSubClassOfAxiom(a,possibleLater)),"edited ontology classification"); }
+        try {
+            require(reasoner.isConsistent() && reasoner.isEntailed(df.getOWLSubClassOfAxiom(a,possibleLater)),"edited ontology classification");
+            require(reasoner.getTypes(p,false).containsEntity(c) && reasoner.getInstances(c,false).containsEntity(p),
+                "edited actual instance");
+            require(reasoner.isEntailed(necessary) && !reasoner.isEntailed(df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(p),c)),
+                "singleton subclass remains necessary");
+        }
         finally { reasoner.dispose(); }
         reader.addAxiom(reopened,df.getOWLSubClassOfAxiom(a,df.getOWLObjectComplementOf(c)));
         OWLReasoner invalid = new ReasonerInfo.Factory().createReasoner(reopened);
         try { invalid.isConsistent(); throw new AssertionError("Negation accepted"); }
         catch (ProfileViolation e) { checkProfileDialog(kit,e); }
         finally { invalid.dispose(); }
-        System.err.println("Stock SubClass Of, Equivalent To, and general class axiom editors passed.");
+        System.err.println("Stock SubClass Of, Equivalent To, Types and general class axiom editors passed.");
     }
 
     private static StyledDocument afterHighlighting(ExpressionEditor<?> field, Runnable edit) throws InterruptedException {

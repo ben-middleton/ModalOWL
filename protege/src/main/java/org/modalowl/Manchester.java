@@ -4,6 +4,7 @@ import java.io.StringWriter;
 import java.util.*;
 import java.util.regex.*;
 import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxObjectRenderer;
+import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxPrefixNameShortFormProvider;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.util.ShortFormProvider;
 
@@ -13,6 +14,71 @@ final class Manchester {
     private static final Pattern TOKENS = Pattern.compile(
         "#[^\r\n]*|<[^>]*>|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s(){}\\[\\],<>\"'#]+|\\S");
     static final String ROLE = "<" + Compiler.MODAL_ROLE + ">";
+
+    // The OWLAPI 4 Manchester writer skips every anonymous subclass. Use its
+    // SuperClassOf section when possible. When both sides are anonymous the
+    // frame header itself must contain a class expression.
+    static String generalInclusions(OWLOntology o, OWLDocumentFormat format) {
+        ShortFormProvider names = new ManchesterOWLSyntaxPrefixNameShortFormProvider(format);
+        StringBuilder out = new StringBuilder();
+        for (OWLSubClassOfAxiom ax : new TreeSet<>(o.getAxioms(AxiomType.SUBCLASS_OF))) {
+            if (!ax.getSubClass().isAnonymous()) continue;
+            boolean reverse = !ax.getSuperClass().isAnonymous();
+            String left = render(ax.getSubClass(),names);
+            String right = render(ax.getSuperClass(),names);
+            if (!(ax.getSubClass() instanceof OWLObjectOneOf)) left = "(" + left + ")";
+            out.append("\nClass: ").append(reverse ? right : left)
+                .append(reverse ? "\n    SuperClassOf: " : "\n    SubClassOf: ");
+            if (ax.isAnnotated()) {
+                StringJoiner annotations = new StringJoiner(", ","Annotations: ","\n        ");
+                for (OWLAnnotation annotation : ax.getAnnotations()) annotations.add(render(annotation,names));
+                out.append(annotations);
+            }
+            out.append(reverse ? left : right).append('\n');
+        }
+        return out.toString();
+    }
+
+    // Let the stock reader resolve prefixes, individuals, annotations and
+    // fillers. A temporary equivalence carries the anonymous frame subject
+    // through parsing. It never becomes part of the returned ontology.
+    static String expandHeaders(String text, List<IRI> headers) {
+        Matcher tokens = TOKENS.matcher(text);
+        StringBuilder out = new StringBuilder();
+        int pos = 0;
+        boolean header = false;
+        while (tokens.find()) {
+            String token = tokens.group();
+            if (token.startsWith("#")) continue;
+            if (header && (token.equals("{") || token.equals("("))) {
+                IRI id = IRI.create("urn:uuid:" + UUID.randomUUID());
+                headers.add(id);
+                out.append(text,pos,tokens.start()).append(id.toQuotedString()).append("\n    EquivalentTo: ");
+                pos = tokens.start();
+            }
+            header = token.equalsIgnoreCase("Class:");
+        }
+        return headers.isEmpty() ? text : out.append(text,pos,text.length()).toString();
+    }
+
+    static void restoreHeaders(OWLOntology o, List<IRI> headers) {
+        OWLOntologyManager m = o.getOWLOntologyManager();
+        OWLDataFactory df = m.getOWLDataFactory();
+        for (IRI id : headers) {
+            OWLClass temp = df.getOWLClass(id);
+            Set<OWLEquivalentClassesAxiom> defs = o.getEquivalentClassesAxioms(temp);
+            Set<OWLSubClassOfAxiom> axioms = o.getSubClassAxiomsForSubClass(temp);
+            Set<OWLAxiom> remove = new HashSet<>(o.getDeclarationAxioms(temp));
+            remove.addAll(defs);
+            remove.addAll(axioms);
+            if (defs.size() != 1 || axioms.isEmpty() || !remove.containsAll(o.getReferencingAxioms(temp)))
+                throw new OWLRuntimeException("An anonymous class frame requires a SubClassOf section.");
+            OWLClassExpression lhs = defs.iterator().next().getClassExpressionsMinus(temp).iterator().next();
+            m.removeAxioms(o,remove);
+            for (OWLSubClassOfAxiom ax : axioms)
+                m.addAxiom(o,df.getOWLSubClassOfAxiom(lhs,ax.getSuperClass(),ax.getAnnotations()));
+        }
+    }
 
     /** Keep the private encoding out of both editor text and profile diagnostics. */
     static String render(OWLObject object, ShortFormProvider names) {

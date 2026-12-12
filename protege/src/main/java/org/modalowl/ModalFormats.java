@@ -64,6 +64,7 @@ final class ModalFormats {
             IRI base = src.getDocumentIRI();
             Format format = new Format(kind);
             boolean explicit = src.getFormat() instanceof Format;
+            List<IRI> headers = new ArrayList<>();
             String text;
             OWLParser parser;
             if (kind == Kind.MANCHESTER) {
@@ -77,7 +78,8 @@ final class ModalFormats {
                 if (!HEADER.matcher(original).lookingAt()) throw new OWLParserException("Expected a Manchester ontology");
                 text = Manchester.read(original);
                 boolean modal = !text.equals(original);
-                if (!modal && !explicit) throw new OWLParserException("No modal Manchester operators");
+                text = Manchester.expandHeaders(text,headers);
+                if (!modal && !explicit && headers.isEmpty()) throw new OWLParserException("No modal Manchester operators");
                 if (modal) text += "\nObjectProperty: " + Manchester.ROLE + "\n";
                 parser = new ManchesterOWLSyntaxOntologyParser();
             } else {
@@ -99,6 +101,7 @@ final class ModalFormats {
             // an ordinary parser to retry and discard the modal constructor.
             try {
                 OWLDocumentFormat parsed = parser.parse(new StringDocumentSource(text,base),o,config);
+                if (!headers.isEmpty()) Manchester.restoreHeaders(o,headers);
                 OWLOntologyLoaderMetaData meta = parsed.getOntologyLoaderMetaData();
                 if (meta instanceof RDFParserMetaData && !((RDFParserMetaData)meta).getUnparsedTriples().isEmpty())
                     throw new OWLRuntimeException("Unparsed modal RDF triples: " + ((RDFParserMetaData)meta).getUnparsedTriples());
@@ -129,7 +132,8 @@ final class ModalFormats {
 
         protected void storeOntology(OWLOntology o, Writer out, OWLDocumentFormat format)
                 throws OWLOntologyStorageException {
-            if (!(format instanceof Format) && !o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE)) {
+            if (!(format instanceof Format) && !o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE)
+                    && !(kind == Kind.MANCHESTER && !o.getGeneralClassAxioms().isEmpty())) {
                 standard().storeOntology(o,new WriterDocumentTarget(out),format);
                 return;
             }
@@ -148,6 +152,7 @@ final class ModalFormats {
                         if (iri.startsWith(ns)) names.add(p + iri.substring(ns.length()));
                     });
                     out.write(Manchester.write(target.toString(),names));
+                    out.write(Manchester.generalInclusions(o,mf));
                 } else {
                     RDFXMLDocumentFormat rf = new RDFXMLDocumentFormat();
                     rf.copyPrefixesFrom(f);

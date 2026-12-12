@@ -17,8 +17,12 @@ public final class Cli {
     }
 
     private static void run(String[] args) throws Exception {
-        if (!(args.length == 4 && args[0].equals("subclass") || args.length == 2 && args[0].equals("classify")))
-            throw new IllegalArgumentException("Usage: modalowl subclass FILE LHS RHS | classify FILE");
+        String command = args.length == 0 ? "" : args[0];
+        if (!(args.length == 4 && (command.equals("subclass") || command.equals("instance"))
+                || args.length == 3 && command.equals("satisfiable")
+                || args.length == 2 && (command.equals("classify") || command.equals("consistent"))))
+            throw new IllegalArgumentException("Usage: modalowl subclass FILE LHS RHS | instance FILE INDIVIDUAL CLASS"
+                + " | consistent FILE | satisfiable FILE CLASS | classify FILE");
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
         ModalFormats.install(manager);
         OWLOntology o;
@@ -28,7 +32,17 @@ public final class Cli {
         }
         ModalReasoner reasoner = new ModalReasoner(o,new SimpleConfiguration(),BufferingMode.BUFFERING);
         try {
-            if (args[0].equals("subclass")) {
+            if (command.equals("consistent")) {
+                System.out.println(reasoner.isConsistent());
+            } else if (command.equals("satisfiable")) {
+                System.out.println(reasoner.isSatisfiable(new Expressions(o).parse(args[2])));
+            } else if (command.equals("instance")) {
+                Expressions language = new Expressions(o);
+                OWLNamedIndividual a = language.getOWLIndividual(args[2]);
+                if (a == null) throw new IllegalArgumentException("Unknown individual " + args[2]);
+                System.out.println(reasoner.isEntailed(manager.getOWLDataFactory().getOWLClassAssertionAxiom(
+                    language.parse(args[3]),a)));
+            } else if (command.equals("subclass")) {
                 Expressions language = new Expressions(o);
                 System.out.println(reasoner.isEntailed(manager.getOWLDataFactory().getOWLSubClassOfAxiom(
                     language.parse(args[2]),language.parse(args[3]))));

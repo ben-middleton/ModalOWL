@@ -1,8 +1,12 @@
 //! Line-oriented normalized input shared by the OWL front end and native CLI.
 //! Each def appends one expression, with backward references to earlier IDs.
-//! A batch uses either individual "query L R" lines or one "classify ID ...".
-//! The latter returns one row per ID, listing only entailed IDs from that list.
-//! A single '*' in a row means that this subclass is unsatisfiable.
+//! "actual A C" requires membership of nominal A in C at the evaluation world.
+//! "sub L R" is necessary, including when L is a nominal. A batch uses either
+//! "query L R", "instance A C", "consistent", "satisfiable C" and "types A"
+//! lines in any order, or one "classify ID ..." for the necessary hierarchy.
+//! "types A" returns all entailed expression IDs, or '*' for inconsistency.
+//! "classify" returns one row per ID listing entailed IDs from that list.
+//! A '*' in this batch means the subclass is necessarily empty.
 use super::*;
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
@@ -23,7 +27,16 @@ fn range(mask: &str, value: &str) -> Result<Range, String> {
     Ok(Range { types, literal })
 }
 
-fn line(o: &mut Ontology, w: &[&str], queries: &mut Vec<(Id, Id)>) -> Result<(), String> {
+#[derive(Clone, Copy)]
+enum Query {
+    Sub(Id, Id),
+    Instance(Id, Id),
+    Types(Id),
+    Consistent,
+    Satisfiable(Id),
+}
+
+fn line(o: &mut Ontology, w: &[&str], queries: &mut Vec<Query>) -> Result<(), String> {
     let c = |s: &str| {
         number(s).and_then(|id| {
             if id < o.concepts.len() {
@@ -32,6 +45,14 @@ fn line(o: &mut Ontology, w: &[&str], queries: &mut Vec<(Id, Id)>) -> Result<(),
                 Err(format!("undefined concept {id}"))
             }
         })
+    };
+    let nominal = |s: &str| {
+        let id = c(s)?;
+        if o.concepts[id] == Concept::Nominal {
+            Ok(id)
+        } else {
+            Err(format!("expected a nominal subject, got concept {id}"))
+        }
     };
     let d = |s: &str| {
         number(s).and_then(|id| {
@@ -62,6 +83,9 @@ fn line(o: &mut Ontology, w: &[&str], queries: &mut Vec<(Id, Id)>) -> Result<(),
         ["sub", a, b] => {
             o.inclusions.insert((c(a)?, c(b)?));
         }
+        ["actual", a, b] => {
+            o.actual.insert((nominal(a)?, c(b)?));
+        }
         ["chain", sup, rs @ ..] => o.chains.push((numbers(rs)?, number(sup)?)),
         ["range", r, b] => o.ranges.push((number(r)?, c(b)?)),
         ["dsub", a, b] => {
@@ -89,7 +113,11 @@ fn line(o: &mut Ontology, w: &[&str], queries: &mut Vec<(Id, Id)>) -> Result<(),
                     .collect::<Result<_, _>>()?,
             });
         }
-        ["query", a, b] => queries.push((c(a)?, c(b)?)),
+        ["query", a, b] => queries.push(Query::Sub(c(a)?, c(b)?)),
+        ["instance", a, b] => queries.push(Query::Instance(nominal(a)?, c(b)?)),
+        ["types", a] => queries.push(Query::Types(nominal(a)?)),
+        ["consistent"] => queries.push(Query::Consistent),
+        ["satisfiable", a] => queries.push(Query::Satisfiable(c(a)?)),
         _ => return Err("unknown or malformed statement".into()),
     }
     Ok(())
@@ -145,8 +173,14 @@ pub fn run(input: impl BufRead, mut output: impl Write) -> Result<(), String> {
     } else {
         let mut answers = vec![false; queries.len()];
         let mut groups: BTreeMap<Id, Vec<(usize, Id)>> = BTreeMap::new();
-        for (i, (a, b)) in queries.into_iter().enumerate() {
-            groups.entry(a).or_default().push((i, b));
+        for (i, &query) in queries.iter().enumerate() {
+            match query {
+                Query::Sub(a, b) => groups.entry(a).or_default().push((i, b)),
+                Query::Instance(a, b) => answers[i] = classifier.is_instance(a, b),
+                Query::Types(_) => {}
+                Query::Consistent => answers[i] = classifier.is_consistent(),
+                Query::Satisfiable(a) => answers[i] = classifier.is_satisfiable(a),
+            }
         }
         for (a, group) in groups {
             let supers = classifier.try_superclasses(a);
@@ -154,8 +188,19 @@ pub fn run(input: impl BufRead, mut output: impl Write) -> Result<(), String> {
                 answers[i] = supers.as_ref().is_none_or(|set| set.contains(&b));
             }
         }
-        for answer in answers {
-            writeln!(output, "{answer}").map_err(|e| e.to_string())?;
+        for (query, answer) in queries.into_iter().zip(answers) {
+            if let Query::Types(subject) = query {
+                if let Some(types) = classifier.types(subject) {
+                    for id in types {
+                        write!(output, "{id} ").map_err(|e| e.to_string())?;
+                    }
+                    writeln!(output).map_err(|e| e.to_string())?;
+                } else {
+                    writeln!(output, "*").map_err(|e| e.to_string())?;
+                }
+            } else {
+                writeln!(output, "{answer}").map_err(|e| e.to_string())?;
+            }
         }
     }
     output.flush().map_err(|e| e.to_string())

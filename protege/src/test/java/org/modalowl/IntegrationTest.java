@@ -241,6 +241,7 @@ public final class IntegrationTest {
     }
 
     public static void main(String[] args) throws Exception {
+        PointedTest.run();
         roundTrips();
         hierarchyAndChanges();
         indexedHierarchy();
@@ -249,6 +250,6 @@ public final class IntegrationTest {
         profileRestrictions();
         profileMessages();
         cliProfileMessages();
-        System.out.println("Modal syntax, round trips, OWLAPI hierarchy, edits, data keys, imports and rejection passed.");
+        System.out.println("Point semantics, modal syntax, round trips, OWLAPI hierarchy, edits, keys, imports and rejection passed.");
     }
 }

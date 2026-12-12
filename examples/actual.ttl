@@ -1,0 +1,11 @@
+@prefix : <https://example.org/actual#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://example.org/actual> a owl:Ontology .
+
+:Person a owl:Class ;
+    owl:disjointWith :Building ;
+    rdfs:subClassOf [ a owl:Class ; owl:possibilityOf :Building ] .
+:Building a owl:Class .
+:p a owl:NamedIndividual, :Person .

@@ -1,6 +1,7 @@
-//! Demand-driven saturation. A guard is a proxy, optionally restricted to a
-//! rigid name. A child sends its point and named observations to exactly the
-//! parent nodes that witnessed its guard. Only name equality is unconditional.
+//! Demand-driven saturation. Actual assertions seed the evaluation world.
+//! A modal successor shares its point and the rigid names with its parent.
+//! A subclass counterexample can be a new object at an accessible world,
+//! so that test shares only the names. Name equality is unconditional.
 use super::*;
 use crate::local::World;
 use crate::rules::Rules;
@@ -11,7 +12,7 @@ type Observation = (Option<Id>, Id);
 
 struct Trial {
     world: World,
-    parents: BTreeSet<(usize, Id)>,
+    parents: BTreeSet<(usize, Option<Id>)>,
     rows: BTreeSet<Observation>,
 }
 
@@ -42,8 +43,10 @@ struct Table<'a> {
 }
 
 impl<'a> Table<'a> {
-    fn send(&mut self, parent: usize, point: Id, (name, c): Observation) {
-        let x = name.map_or(point, |a| a + 1);
+    fn send(&mut self, parent: usize, point: Option<Id>, (name, c): Observation) {
+        let Some(x) = name.map(|a| a + 1).or(point) else {
+            return;
+        };
         if self.trials[parent].world.enqueue(x, c, true) {
             self.pending.insert(parent);
         }
@@ -60,7 +63,7 @@ impl<'a> Table<'a> {
             self.pending.insert(index);
             index
         });
-        if self.trials[child].parents.insert((parent, x)) {
+        if self.trials[child].parents.insert((parent, Some(x))) {
             let trial = &self.trials[child];
             let existing: Vec<_> = if self.names.is_empty() {
                 trial.point_proxies(self.rules).map(|c| (None, c)).collect()
@@ -68,7 +71,7 @@ impl<'a> Table<'a> {
                 trial.rows.iter().copied().collect()
             };
             for row in existing {
-                self.send(parent, x, row);
+                self.send(parent, Some(x), row);
             }
         }
     }
@@ -148,13 +151,13 @@ impl<'a> Table<'a> {
             }
             for (a, b) in equalities {
                 for i in 0..self.trials.len() {
-                    self.send(i, 0, (Some(a), b));
+                    self.send(i, None, (Some(a), b));
                 }
             }
             for (x, guard, body) in guards {
                 if let Some(cached) = cache.get(&guard.0).filter(|_| self.names.is_empty()) {
                     for &p in cached {
-                        self.send(index, x, (None, p));
+                        self.send(index, Some(x), (None, p));
                     }
                 } else {
                     self.subscribe(index, x, guard, body);
@@ -165,11 +168,18 @@ impl<'a> Table<'a> {
     }
 }
 
-/// Compile an ontology once and reuse its indices for multiple subclass queries.
+#[derive(PartialEq)]
+enum Scope {
+    Actual,
+    Necessary,
+}
+
+/// Compile an ontology once and reuse its indices for a batch of questions.
 pub struct Classifier<'a> {
     rules: Rules<'a>,
     independent: Vec<bool>,
-    consistent: Option<bool>,
+    actual: Option<World>,
+    inconsistent: bool,
     // Without rigid names, trials exchange only conditional proxy implications.
     // A completed child's consequences then hold independently of the root.
     cache: BTreeMap<Id, Vec<Id>>,
@@ -178,46 +188,107 @@ pub struct Classifier<'a> {
 impl<'a> Classifier<'a> {
     pub fn new(source: &'a Ontology) -> Self {
         let rules = Rules::new(source);
+        for &(a, _) in &source.actual {
+            assert_eq!(source.concepts[a], Concept::Nominal, "expected a nominal");
+        }
         Self {
-            independent: rules.independent_roots(),
+            // The evaluation world must retain the entire assertion signature.
+            independent: if source.actual.is_empty() {
+                rules.independent_roots()
+            } else {
+                Vec::new()
+            },
             rules,
-            consistent: None,
+            actual: None,
+            inconsistent: false,
             cache: BTreeMap::new(),
         }
     }
 
+    // One saturation with no extra assumptions supplies every entailed
+    // actual type for every name, including names identified by a key.
+    fn evaluation_world(&mut self) -> Option<&World> {
+        if self.actual.is_none() && !self.inconsistent {
+            self.actual = self.evaluate(TOP, Scope::Actual, false);
+            self.inconsistent = self.actual.is_none();
+        }
+        self.actual.as_ref()
+    }
+
+    pub fn is_consistent(&mut self) -> bool {
+        self.evaluation_world().is_some()
+    }
+
+    /// Entailed actual types of a nominal, or None for an inconsistent ontology.
+    /// The returned set includes singleton classes for all equal names.
+    pub fn types(&mut self, subject: Id) -> Option<&BTreeSet<Id>> {
+        assert_eq!(self.rules.source.concepts[subject], Concept::Nominal);
+        self.evaluation_world()
+            .map(|w| &w.labels[&w.representative(subject + 1)])
+    }
+
+    /// Actual class assertion entailment. As for subsumption, inconsistency
+    /// entails every assertion. The subject must be a nominal.
+    pub fn is_instance(&mut self, subject: Id, class: Id) -> bool {
+        self.types(subject)
+            .is_none_or(|types| types.contains(&class))
+    }
+
+    /// Can the class have an instance at a point satisfying the ontology?
+    pub fn is_satisfiable(&mut self, class: Id) -> bool {
+        if class == BOTTOM || self.inconsistent {
+            return false;
+        }
+        if class == TOP {
+            return self.is_consistent();
+        }
+        if self.rules.source.actual.is_empty() {
+            return self.try_superclasses(class).is_some();
+        }
+        self.evaluate(class, Scope::Actual, false).is_some()
+    }
+
+    /// Necessary superclass entailment, also when lhs is a nominal.
     pub fn superclasses(&mut self, lhs: Id) -> BTreeSet<Id> {
         self.try_superclasses(lhs)
             .unwrap_or_else(|| (0..self.rules.source.concepts.len()).collect())
     }
 
     pub(crate) fn try_superclasses(&mut self, lhs: Id) -> Option<BTreeSet<Id>> {
-        if lhs == BOTTOM || self.consistent == Some(false) {
+        if lhs == BOTTOM || self.inconsistent {
             return None;
+        }
+        if lhs == TOP && self.rules.source.actual.is_empty() {
+            return self.evaluation_world().map(|w| w.labels[&0].clone());
         }
         // A named component must still be consistent, even if it cannot
         // influence this root. Check it once for the whole classification.
         let independent = lhs != TOP && self.independent.get(lhs) == Some(&true);
-        if independent && self.consistent.is_none() {
-            self.try_superclasses(TOP)?;
+        if independent {
+            self.evaluation_world()?;
         }
-        let result = self.evaluate(lhs, independent);
-        if lhs == TOP {
-            self.consistent = Some(result.is_some());
+        let result = self.evaluate(lhs, Scope::Necessary, independent);
+        if lhs == TOP && result.is_none() {
+            self.inconsistent = true;
         }
-        result
+        result.map(|mut w| w.labels.remove(&0).unwrap())
     }
 
-    fn evaluate(&mut self, lhs: Id, independent: bool) -> Option<BTreeSet<Id>> {
+    fn evaluate(&mut self, lhs: Id, scope: Scope, independent: bool) -> Option<World> {
         let names = if independent {
             &[][..]
         } else {
             self.rules.names.as_slice()
         };
-        let mut root = World::new(names, lhs, None);
-        if !self.rules.modal {
+        let assertions = &self.rules.source.actual;
+        let separate = scope == Scope::Necessary && !assertions.is_empty();
+        let mut root = World::new(names, if separate { TOP } else { lhs }, None);
+        for &(subject, class) in assertions {
+            root.enqueue(subject + 1, class, false);
+        }
+        if !self.rules.modal && !separate {
             root.complete(&self.rules, names)?;
-            return root.labels.remove(&0);
+            return Some(root);
         }
         let mut table = Table {
             rules: &self.rules,
@@ -227,6 +298,16 @@ impl<'a> Classifier<'a> {
             equalities: BTreeSet::new(),
             pending: BTreeSet::from([0]),
         };
+        // For X ⊑ Y, look for an X outside Y at some accessible world.
+        // It may have a larger domain than the root. Do not identify the
+        // two points or copy the root's actual assertions to the witness.
+        // Even with no diamonds, the two tests can force rigid equalities.
+        if separate {
+            let mut witness = Trial::new(World::new(names, lhs, None));
+            witness.parents.insert((0, None));
+            table.trials.push(witness);
+            table.pending.insert(1);
+        }
         table.saturate(&self.cache)?;
         if names.is_empty() {
             for ((proxy, _), index) in table.children {
@@ -236,6 +317,6 @@ impl<'a> Classifier<'a> {
                 );
             }
         }
-        table.trials[0].world.labels.remove(&0)
+        Some(table.trials.swap_remove(usize::from(separate)).world)
     }
 }

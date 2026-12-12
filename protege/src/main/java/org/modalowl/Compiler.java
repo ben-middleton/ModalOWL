@@ -92,6 +92,7 @@ final class Compiler {
     }
 
     boolean contains(OWLClassExpression c) { return concepts.containsKey(c); }
+    int nominal(OWLIndividual a) { return expr(df.getOWLObjectOneOf(a)); }
 
     int expr(OWLClassExpression c) {
         Integer known = concepts.get(c);
@@ -127,7 +128,12 @@ final class Compiler {
 
     private void axiom(OWLAxiom a) {
         if (!a.isLogicalAxiom()) return;
-        if (a instanceof OWLSubClassOfAxiom) {
+        // OWLClassAssertionAxiom also implements OWLSubClassOfAxiomShortCut.
+        // That rewrite would turn an actual instance into a necessary one.
+        if (a instanceof OWLClassAssertionAxiom) {
+            OWLClassAssertionAxiom e = (OWLClassAssertionAxiom)a;
+            emit("actual " + nominal(e.getIndividual()) + " " + expr(e.getClassExpression()));
+        } else if (a instanceof OWLSubClassOfAxiom) {
             OWLSubClassOfAxiom e = (OWLSubClassOfAxiom)a;
             sub(e.getSubClass(),e.getSuperClass());
         } else if (a instanceof OWLNegativeObjectPropertyAssertionAxiom) {

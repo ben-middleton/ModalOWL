@@ -9,7 +9,7 @@ import org.semanticweb.owlapi.reasoner.impl.OWLReasonerBase;
 abstract class ClassReasonerBase extends OWLReasonerBase {
     ClassReasonerBase(OWLOntology o, OWLReasonerConfiguration config, BufferingMode mode) { super(o,config,mode); }
     private UnsupportedOperationException unsupported() {
-        return new UnsupportedOperationException("Modal OWL provides class subsumption and the inferred class hierarchy");
+        return new UnsupportedOperationException("Modal OWL provides class reasoning and actual instance queries");
     }
     public NodeSet<OWLClass> getDisjointClasses(OWLClassExpression entity) { throw unsupported(); }
     public Node<OWLObjectPropertyExpression> getTopObjectPropertyNode() { throw unsupported(); }
@@ -28,10 +28,7 @@ abstract class ClassReasonerBase extends OWLReasonerBase {
     public Node<OWLDataProperty> getEquivalentDataProperties(OWLDataProperty entity) { throw unsupported(); }
     public NodeSet<OWLDataProperty> getDisjointDataProperties(OWLDataPropertyExpression entity) { throw unsupported(); }
     public NodeSet<OWLClass> getDataPropertyDomains(OWLDataProperty entity, boolean argument) { throw unsupported(); }
-    public NodeSet<OWLClass> getTypes(OWLNamedIndividual entity, boolean argument) { throw unsupported(); }
-    public NodeSet<OWLNamedIndividual> getInstances(OWLClassExpression entity, boolean argument) { throw unsupported(); }
     public NodeSet<OWLNamedIndividual> getObjectPropertyValues(OWLNamedIndividual entity, OWLObjectPropertyExpression argument) { throw unsupported(); }
     public Set<OWLLiteral> getDataPropertyValues(OWLNamedIndividual entity, OWLDataProperty argument) { throw unsupported(); }
-    public Node<OWLNamedIndividual> getSameIndividuals(OWLNamedIndividual entity) { throw unsupported(); }
     public NodeSet<OWLNamedIndividual> getDifferentIndividuals(OWLNamedIndividual entity) { throw unsupported(); }
 }

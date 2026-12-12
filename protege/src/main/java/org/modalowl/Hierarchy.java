@@ -129,6 +129,17 @@ final class Hierarchy {
         int id = index.get(term);
         IntStream groups = direction[id].stream()
             .filter(i -> representative[i] == i && i != representative[id] && !members.get(i).isEmpty());
+        return nodes(groups,direction,direct);
+    }
+
+    // Group actual types by necessary equivalence. A direct type has no
+    // strictly more specific named class among this individual's types.
+    OWLClassNodeSet types(Collection<OWLClass> classes, boolean direct) {
+        IntStream groups = classes.stream().mapToInt(c -> representative[index.get(c)]).distinct();
+        return nodes(groups,above,direct);
+    }
+
+    private OWLClassNodeSet nodes(IntStream groups, Row[] direction, boolean direct) {
         if (direct) {
             // A closer relative subsumes every more distant candidate on that
             // branch. Process the largest closures first so each branch is cut once.

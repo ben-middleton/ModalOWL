@@ -80,7 +80,7 @@ theorem filler_count (c : Expr v) : c.fillers.length ≤ c.nodes := by
 private theorem class_sum (k : Statement v) : (k.classes.map Expr.nodes).sum ≤ k.nodes := by
   cases k <;> simp [Statement.classes,Statement.nodes] <;> omega
 
-private theorem sumAppend (xs ys : List Nat) : (xs ++ ys).sum = xs.sum + ys.sum := by
+theorem sumAppend (xs ys : List Nat) : (xs ++ ys).sum = xs.sum + ys.sum := by
   induction xs with
   | nil => simp
   | cons x xs ih => simp [ih,Nat.add_assoc]
