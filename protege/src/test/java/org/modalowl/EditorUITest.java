@@ -17,6 +17,7 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import org.protege.editor.core.ProtegeManager;
 import org.protege.editor.core.editorkit.EditorKitManager;
+import org.protege.editor.core.ui.workspace.WorkspaceViewsTab;
 import org.protege.editor.owl.*;
 import org.protege.editor.owl.model.*;
 import org.protege.editor.owl.model.classexpression.OWLExpressionParserException;
@@ -26,6 +27,8 @@ import org.protege.editor.owl.ui.editor.OWLObjectEditor;
 import org.protege.editor.owl.ui.frame.*;
 import org.protege.editor.owl.ui.frame.cls.*;
 import org.protege.editor.owl.ui.renderer.KeywordColourMap;
+import org.protege.editor.owl.ui.tree.OWLObjectTreeNode;
+import org.protege.editor.owl.ui.view.objectproperty.OWLObjectPropertyHierarchyViewComponent;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
@@ -44,18 +47,21 @@ public final class EditorUITest {
     public static void headless() throws Exception {
         OWLModelManagerImpl model = new OWLModelManagerImpl();
         OWLExpressionCheckerFactory original = model.getOWLExpressionCheckerFactory();
+        var originalFinder = model.getOWLEntityFinder();
         KeywordColourMap colors = new KeywordColourMap();
         try (EditorSyntax syntax = new EditorSyntax(model,colors)) {
             require(model.getOWLExpressionCheckerFactory() instanceof ModalCheckerFactory,"stock checker installation");
             require(colors.get("and").equals(colors.get("possible")),"possible uses the connective color");
         }
         require(model.getOWLExpressionCheckerFactory() == original,"stock checker restoration");
+        require(model.getOWLEntityFinder() == originalFinder,"stock entity finder restoration");
         require(!colors.containsKey("possible"),"keyword color restoration");
         colors.put("possible",colors.get("some"));
         try (EditorSyntax syntax = new EditorSyntax(model,colors)) {
             require(colors.get("some").equals(colors.get("possible")),"preserve an existing keyword color");
         }
         require(colors.get("some").equals(colors.get("possible")),"preserve another plugin's color on close");
+        checkPropertyFilters(model);
         try (DesktopParsers first = DesktopParsers.install()) {
             try (DesktopParsers second = DesktopParsers.install()) {
                 checkOpenManager("examples/weather.ttl");
@@ -67,6 +73,39 @@ public final class EditorUITest {
             require(!(reader.getOntologyFormat(plain) instanceof ModalFormats.Format),"ordinary Turtle parser");
         }
         checkUnregistered();
+    }
+
+    private static void checkPropertyFilters(OWLModelManager model) throws Exception {
+        OWLDataFactory df = model.getOWLDataFactory();
+        OWLObjectProperty marker = df.getOWLObjectProperty(Compiler.MODAL_ROLE);
+        OWLObjectProperty ordinary = df.getOWLObjectProperty(IRI.create("urn:test#ModalOWLPossibilityMarker"));
+        OWLObjectProperty top = df.getOWLTopObjectProperty();
+        var hierarchy = model.getOWLHierarchyManager();
+        var asserted = hierarchy.getOWLObjectPropertyHierarchyProvider();
+        var inferred = hierarchy.getInferredOWLObjectPropertyHierarchyProvider();
+        OWLOntology o = model.getOWLOntologyManager().createOntology(Set.of(
+            df.getOWLSubClassOfAxiom(df.getOWLThing(),df.getOWLObjectSomeValuesFrom(marker,df.getOWLThing())),
+            df.getOWLDeclarationAxiom(ordinary)));
+        // Protégé updates hierarchy listeners synchronously on the event thread.
+        SwingUtilities.invokeAndWait(() -> model.setActiveOntology(o));
+        require(asserted.getChildren(top).containsAll(Set.of(marker,ordinary)),"unfiltered property list");
+        var original = inferred.getFilter();
+        try (EditorSyntax syntax = new EditorSyntax(model,new KeywordColourMap())) {
+            require(!asserted.getChildren(top).contains(marker),"internal marker in the object property hierarchy");
+            require(asserted.getChildren(top).contains(ordinary),"ordinary property with the same local name");
+            require(!inferred.getFilter().test(marker) && inferred.getFilter().test(ordinary),"inferred property filter");
+            var matches = model.getOWLEntityFinder().getMatchingOWLObjectProperties("*",false);
+            require(matches.contains(ordinary) && !matches.contains(marker),"property search must filter by full IRI");
+            asserted.setFilter(p -> !p.equals(ordinary));
+            require(Collections.disjoint(asserted.getChildren(top),Set.of(marker,ordinary)),"combined view filter");
+            asserted.clearFilter();
+            require(!asserted.getChildren(top).contains(marker) && asserted.getChildren(top).contains(ordinary),
+                "marker visible after clearing the view filter");
+            asserted.setFilter(p -> !p.equals(ordinary));
+        }
+        require(asserted.getChildren(top).contains(marker) && !asserted.getChildren(top).contains(ordinary),
+            "restore the most recent view filter on close");
+        require(inferred.getFilter() == original,"restore the inferred filter on close");
     }
 
     private static void checkOpenManager(String file) throws Exception {
@@ -90,12 +129,57 @@ public final class EditorUITest {
             EditorKitManager kits = ProtegeManager.getInstance().getEditorKitManager();
             try {
                 exerciseEditors(kit);
+                exerciseObjectProperties(kit);
                 exerciseOpen(kit);
             }
             catch (Exception e) { throw new AssertionError(e); }
             finally { kits.removeEditorKit(kit); kit.dispose(); }
         });
         checkUnregistered();
+    }
+
+    private static void exerciseObjectProperties(OWLEditorKit kit) {
+        OWLModelManager model = kit.getOWLModelManager();
+        OWLDataFactory df = model.getOWLDataFactory();
+        OWLObjectProperty marker = df.getOWLObjectProperty(Compiler.MODAL_ROLE);
+        OWLObjectProperty real = df.getOWLObjectProperty(IRI.create("urn:test:ui#observes"));
+        OWLOntology o = model.getActiveOntology();
+        require(o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE),"modal axioms still use the marker");
+        model.applyChange(new AddAxiom(o,df.getOWLDeclarationAxiom(real)));
+
+        OWLWorkspace workspace = kit.getOWLWorkspace();
+        String id = "org.protege.editor.owl.OWLObjectPropertiesTab";
+        WorkspaceViewsTab tab = (WorkspaceViewsTab)workspace.getWorkspaceTab(id);
+        boolean temporary = tab == null;
+        if (temporary) tab = (WorkspaceViewsTab)workspace.addTabForPlugin(workspace.getOrderedPlugins().stream()
+            .filter(p -> p.getId().equals(id)).findFirst().orElseThrow());
+        workspace.setSelectedTab(tab);
+        OWLObjectPropertyHierarchyViewComponent view = tab.getViewsPane().getViews().stream()
+            .map(v -> v.getViewComponent()).filter(OWLObjectPropertyHierarchyViewComponent.class::isInstance)
+            .map(OWLObjectPropertyHierarchyViewComponent.class::cast).findFirst().orElseThrow();
+        var tree = view.getAssertedTree();
+        for (boolean show : new boolean[]{true,false}) {
+            view.setShowDeprecatedEntities(show);
+            tree.expandAll();
+            Set<OWLObject> visible = new HashSet<>();
+            for (int i = 0; i < tree.getRowCount(); i++)
+                visible.add(((OWLObjectTreeNode<?>)tree.getPathForRow(i).getLastPathComponent()).getOWLObject());
+            require(visible.contains(real) && !visible.contains(marker),"Object properties tab shows " + visible);
+        }
+        List<OWLObjectProperty> matches = view.find("*");
+        require(matches.contains(real) && !matches.contains(marker),"Object properties search returned " + matches);
+        if (temporary) workspace.removeTab(tab);
+        System.err.println("Object properties hierarchy, deprecated entity toggle and Find passed.");
+    }
+
+    private static void checkHiddenMarker(OWLModelManager model) {
+        OWLDataFactory df = model.getOWLDataFactory();
+        OWLObjectProperty marker = df.getOWLObjectProperty(Compiler.MODAL_ROLE);
+        var properties = model.getOWLHierarchyManager().getOWLObjectPropertyHierarchyProvider();
+        require(properties.containsReference(marker),"the active ontology or an import must contain a modal expression");
+        require(!properties.getChildren(df.getOWLTopObjectProperty()).contains(marker),"marker visible in property tree");
+        require(!model.getOWLEntityFinder().getMatchingOWLObjectProperties("*",false).contains(marker),
+            "marker visible in property search");
     }
 
     private static void exerciseOpen(OWLEditorKit kit) throws Exception {
@@ -140,6 +224,7 @@ public final class EditorUITest {
             Set<OWLLogicalAxiom> axioms = opened.getLogicalAxioms();
             model.reload(opened);
             require(opened.getLogicalAxioms().equals(axioms),"Reload " + file);
+            checkHiddenMarker(model);
         }
         Path catalog = Files.createDirectory(dir.resolve("imports"));
         Files.writeString(catalog.resolve("modal.ttl"),
@@ -155,6 +240,7 @@ public final class EditorUITest {
         require(!(manager.getOntologyFormat(plain) instanceof ModalFormats.Format),"standard Turtle format");
         require(plain.getDirectImports().stream().anyMatch(o -> o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE)),
             "catalog-mapped modal import");
+        checkHiddenMarker(model);
         System.err.println("Standard Open, Save and Reload passed for Turtle, Manchester, RDF/XML and catalog imports.");
     }
 

@@ -39,7 +39,7 @@ Suggestions leave the ontology unchanged. Check the intended meaning before appl
 4. To define an axiom, select a class in **Entities → Classes** and click **+** beside **SubClass Of** or **Equivalent To**. In the standard **Class expression editor**, type `possible Storm` and click **OK**. Use parentheses for a compound operand, such as `possible (Storm and WeatherEvent)`. The **General class axioms** editor also accepts complete axioms such as `possible Storm SubClassOf possible WeatherEvent`.
 5. Save in Manchester, Turtle, or RDF/XML to exchange the modal syntax.
 
-The plugin exposes ontology consistency, satisfiability, subclass entailment, equivalent classes, and the direct or transitive inferred class hierarchy through OWLAPI. Internally it carries the unary expression in an OWLAPI restriction with a reserved marker IRI. The class-expression fields use Protégé’s current entity names and labels. The editor highlights `possible` like `and` and `not` as you type and when you reopen an axiom. [Plugin entry points](protege/src/main/resources/plugin.xml)
+The plugin exposes ontology consistency, satisfiability, subclass entailment, equivalent classes, and the direct or transitive inferred class hierarchy through OWLAPI. Internally it carries the unary expression in an OWLAPI restriction with a reserved marker IRI. The plugin hides this property in the **Object properties** hierarchy and its Find results. The class-expression fields use Protégé’s current entity names and labels. The editor highlights `possible` like `and` and `not` as you type and when you reopen an axiom. [Plugin entry points](protege/src/main/resources/plugin.xml)
 
 ## Profile and semantics
 
