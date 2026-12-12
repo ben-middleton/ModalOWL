@@ -16,7 +16,7 @@ Reflexivity makes every necessary instance actual. An actual instance may also b
 
 The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) separates `ClassAssertion(C a)` from `SubClassOf(ObjectOneOf(a) C)` **before** [normalization](ModalEL/PointedOWL.lean). The former is actual and the latter is necessary. For a property value, `ClassAssertion(ObjectHasValue(r b) a)` only requires the edge at the point, while `ObjectPropertyAssertion(r a b)` requires the edge at all accessible worlds.
 
-For example, let the laws be $\mathsf{Person}\sqcap\mathsf{Building}\sqsubseteq\bot$ and $\mathsf{Person}\sqsubseteq\Diamond\mathsf{Building}$. With actual $\mathsf{Person}(p)$ there is a model with two worlds $wRu$ and the reflexive edges. At $w$, $p$ is a person only. At $u$, $p$ is a building only. Necessary $\mathsf{Person}(p)$ makes these laws inconsistent since the required building witness would still be a person. [Checked models and proofs](ModalEL/PointedExamples.lean)
+For example, let the laws be $\mathsf{Child}\sqcap\mathsf{Adult}\sqsubseteq\bot$ and $\mathsf{Child}\sqsubseteq\Diamond\mathsf{Adult}$. With actual $\mathsf{Child}(p)$ there is a model with two worlds $wRu$ and the reflexive edges. At $w$, $p$ is a child only. At $u$, $p$ is an adult only. Necessary $\mathsf{Child}(p)$ makes these laws inconsistent because $p$ would have to be both a child and an adult at $u$. [Checked models and proofs](ModalEL/PointedExamples.lean)
 
 ## One auxiliary all-worlds query
 
@@ -84,20 +84,20 @@ After the [usual build](../README.md#build-and-try-it), run these commands from 
 
 ```sh
 ./modalowl consistent examples/actual.ttl                      # true
-./modalowl instance examples/actual.ttl p Person               # true
-./modalowl subclass examples/actual.ttl '{p}' Person           # false
-./modalowl instance examples/actual.omn p 'possible Building'  # true
-./modalowl satisfiable examples/actual.omn '{p} and Building'  # false
-./modalowl subclass examples/actual.omn '{p} and Building' owl:Nothing  # false
+./modalowl instance examples/actual.ttl p Child               # true
+./modalowl subclass examples/actual.ttl '{p}' Child           # false
+./modalowl instance examples/actual.omn p 'possible Adult'  # true
+./modalowl satisfiable examples/actual.omn '{p} and Adult'  # false
+./modalowl subclass examples/actual.omn '{p} and Adult' owl:Nothing  # false
 ```
 
-The last two answers use different worlds. Disjointness prevents `p` from being a building at any point satisfying the actual assertion. The possibility axiom supplies a building witness at an accessible world.
+The last two answers use different worlds. Disjointness prevents `p` from being an adult at any point satisfying the actual assertion. The possibility axiom requires a possible world in which `p` is an adult.
 
 ## Native implementation
 
 The [Rust implementation](../src/modal.rs) uses the direct variant in [section 4.5](paper/adding-a-possibility-operator-to-el.pdf#page=16). Actual assertions seed only the evaluation test. A necessary query with actual premises seeds a separate test at a reachable world with the candidate subclass. The tests share rigid names and propagate equalities. A possibility on a named object in the second test is also true at the first by transitivity. No other identity across this edge is required. The second point may be new. When $A$ is empty, one initial test suffices.
 
-The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) emits `actual` for class assertions and `sub` for inclusions. The [native protocol](../src/protocol.rs) reserves IDs `0` and `1` for top and bottom. Successive `def` lines allocate concept IDs starting at `2`. This complete batch encodes the example with `p`, `Person` and `Building` at IDs 2, 3 and 4.
+The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) emits `actual` for class assertions and `sub` for inclusions. The [native protocol](../src/protocol.rs) reserves IDs `0` and `1` for top and bottom. Successive `def` lines allocate concept IDs starting at `2`. This complete batch encodes the example with `p`, `Child` and `Adult` at IDs 2, 3 and 4.
 
 ```text
 def nom

@@ -4,8 +4,8 @@
 
 <https://example.org/actual> a owl:Ontology .
 
-:Person a owl:Class ;
-    owl:disjointWith :Building ;
-    rdfs:subClassOf [ a owl:Class ; owl:possibilityOf :Building ] .
-:Building a owl:Class .
-:p a owl:NamedIndividual, :Person .
+:Child a owl:Class ;
+    owl:disjointWith :Adult ;
+    rdfs:subClassOf [ a owl:Class ; owl:possibilityOf :Adult ] .
+:Adult a owl:Class .
+:p a owl:NamedIndividual, :Child .

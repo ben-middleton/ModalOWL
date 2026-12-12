@@ -8,7 +8,7 @@ fn run(program: &str) -> String {
 
 #[test]
 fn actual_and_necessary_membership_in_one_batch() {
-    // 2 = p, 3 = Person, 4 = Building, 5 = possible Building
+    // 2 = p, 3 = Child, 4 = Adult, 5 = possible Adult
     let laws = "def nom\ndef atom\ndef atom\ndef possible 4\ndef and 3 4\nsub 6 1\nsub 3 5\n";
     let queries =
         "consistent\ninstance 2 3\nquery 2 3\ninstance 2 4\ninstance 2 5\nquery 3 5\nquery 0 1\n";
@@ -50,12 +50,12 @@ fn actual_and_necessary_membership_in_one_batch() {
 fn the_evaluation_world_and_a_larger_successor_are_distinct_tests() {
     let mut o = Ontology::default();
     let p = o.add(Nominal);
-    let person = o.add(Atom);
+    let child = o.add(Atom);
     let other = o.add(Atom);
-    let pp = o.add(And(vec![p, person]));
-    let here = o.add(Some(UNIVERSAL, pp));
+    let p_child = o.add(And(vec![p, child]));
+    let here = o.add(Some(UNIVERSAL, p_child));
     let forbidden = o.add(And(vec![p, other]));
-    o.actual.insert((p, person));
+    o.actual.insert((p, child));
     o.inclusions.extend([(here, p), (forbidden, BOTTOM)]);
     let mut c = Classifier::new(&o);
     // Only p exists at the point, but a successor can add another object.
@@ -63,8 +63,8 @@ fn the_evaluation_world_and_a_larger_successor_are_distinct_tests() {
     assert!(!c.is_satisfiable(other));
     assert!(!c.superclasses(TOP).contains(&p));
     assert!(!c.superclasses(other).contains(&BOTTOM));
-    assert!(!c.superclasses(p).contains(&person));
-    assert!(c.is_instance(p, person));
+    assert!(!c.superclasses(p).contains(&child));
+    assert!(c.is_instance(p, child));
     assert!(!c.is_instance(p, other));
 }
 

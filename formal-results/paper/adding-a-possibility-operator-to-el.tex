@@ -379,11 +379,11 @@ Indeed, every witness to $\Diamond X$ at a world accessible from the evaluation 
 
 For example, consider
 \[
- \mathsf{Person}(p),\qquad
- \mathsf{Person}\sqcap\mathsf{Building}\sqsubseteq\bot,\qquad
- \mathsf{Person}\sqsubseteq\Diamond\mathsf{Building}.
+ \mathsf{Child}(p),\qquad
+ \mathsf{Child}\sqcap\mathsf{Adult}\sqsubseteq\bot,\qquad
+ \mathsf{Child}\sqsubseteq\Diamond\mathsf{Adult}.
 \]
-Take the reflexive closure of $w\preceq u$ on two worlds, with one object $p^*$ in both. It is a person only at $w$ and a building only at $u$. All three axioms hold at $w$. Replacing the first by $\{p\}\sqsubseteq\mathsf{Person}$ makes the ontology inconsistent, since $p^*$ must still be a person at the building witness.
+Take the reflexive closure of $w\preceq u$ on two worlds, with one object $p^*$ in both. It is a child only at $w$ and an adult only at $u$. All three axioms hold at $w$. Replacing the first by $\{p\}\sqsubseteq\mathsf{Child}$ makes the ontology inconsistent, since $p^*$ would have to be a child even in the world where it is an adult.
 
 We allow arbitrary class expressions well formed with the ontology in queries. In particular, a self restriction must use a simple role. Input size counts the finite axiom closure, signature and query, with resolved names and decoded literal values. Classification computes the necessary inclusions between the requested atomic classes.
 

@@ -82,11 +82,11 @@ public final class EditorUITest {
             .loadOntologyFromOntologyDocument(new File("examples/actual.ttl"));
         Expressions expressions = new Expressions(o);
         OWLNamedIndividual p = expressions.getOWLIndividual("p");
-        OWLClass person = expressions.getOWLClass("Person");
+        OWLClass child = expressions.getOWLClass("Child");
         OWLReasoner r = new ReasonerInfo.Factory().createReasoner(o);
         try {
-            require(r.isConsistent() && r.getInstances(person,false).containsEntity(p),"packaged actual membership");
-            require(!r.getSuperClasses(expressions.parse("{p}"),false).containsEntity(person),
+            require(r.isConsistent() && r.getInstances(child,false).containsEntity(p),"packaged actual membership");
+            require(!r.getSuperClasses(expressions.parse("{p}"),false).containsEntity(child),
                 "packaged singleton subclass");
         } finally { r.dispose(); }
     }

@@ -15,30 +15,30 @@ final class PointedTest {
             OWLOntology o = m.loadOntologyFromOntologyDocument(new File(file));
             Expressions language = new Expressions(o);
             OWLNamedIndividual p = language.getOWLIndividual("p");
-            OWLClass person = language.getOWLClass("Person"), building = language.getOWLClass("Building");
+            OWLClass child = language.getOWLClass("Child"), adult = language.getOWLClass("Adult");
             OWLClassExpression one = df.getOWLObjectOneOf(p);
-            OWLAxiom actual = df.getOWLClassAssertionAxiom(person,p);
-            OWLAxiom necessary = df.getOWLSubClassOfAxiom(one,person);
-            OWLAxiom possibleBuilding = df.getOWLClassAssertionAxiom(possible(building),p);
+            OWLAxiom actual = df.getOWLClassAssertionAxiom(child,p);
+            OWLAxiom necessary = df.getOWLSubClassOfAxiom(one,child);
+            OWLAxiom possibleAdult = df.getOWLClassAssertionAxiom(possible(adult),p);
             OWLReasoner r = new ReasonerInfo.Factory().createReasoner(o);
             try {
                 require(r.isEntailmentCheckingSupported(AxiomType.CLASS_ASSERTION),"instance checking advertised");
-                require(o.containsAxiom(actual) && r.isConsistent(),"actual Person at the point in " + file);
+                require(o.containsAxiom(actual) && r.isConsistent(),"actual Child at the point in " + file);
                 require(r.isEntailed(actual) && !r.isEntailed(necessary),"actual and necessary membership");
-                require(!r.isEntailed(df.getOWLClassAssertionAxiom(building,p)),"a possible building only");
-                require(r.isEntailed(Set.of(actual,possibleBuilding,df.getOWLSubClassOfAxiom(person,possible(building)))),
+                require(!r.isEntailed(df.getOWLClassAssertionAxiom(adult,p)),"a possible adult only");
+                require(r.isEntailed(Set.of(actual,possibleAdult,df.getOWLSubClassOfAxiom(child,possible(adult)))),
                     "mixed Boolean queries");
                 require(!r.isEntailed(Set.of(actual,necessary)),"mixed negative answer");
                 require(!r.isPrecomputed(InferenceType.CLASS_HIERARCHY),"Boolean instance test classified everything");
                 r.precomputeInferences(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
                 require(r.isPrecomputed(InferenceType.CLASS_ASSERTIONS),"materialized actual assertions");
-                require(!r.getSuperClasses(one,false).containsEntity(person),"singleton inclusion in hierarchy");
+                require(!r.getSuperClasses(one,false).containsEntity(child),"singleton inclusion in hierarchy");
                 require(r.isEntailed(actual) && !r.isEntailed(necessary),"cached singleton did not override assertion");
-                require(r.getTypes(p,true).getFlattened().equals(Set.of(person)),"direct type");
-                require(r.getInstances(possible(building),false).containsEntity(p),"query-only modal expression");
-                require(!r.getInstances(possible(building),true).containsEntity(p),"more specific direct type");
-                require(r.getInstances(person,true).containsEntity(p),"direct instance");
-                require(!r.getInstances(building,false).containsEntity(p),"separate actual extension");
+                require(r.getTypes(p,true).getFlattened().equals(Set.of(child)),"direct type");
+                require(r.getInstances(possible(adult),false).containsEntity(p),"query-only modal expression");
+                require(!r.getInstances(possible(adult),true).containsEntity(p),"more specific direct type");
+                require(r.getInstances(child,true).containsEntity(p),"direct instance");
+                require(!r.getInstances(adult,false).containsEntity(p),"separate actual extension");
                 m.addAxiom(o,necessary);
                 require(r.isConsistent(),"pending edit");
                 r.flush();
@@ -48,7 +48,7 @@ final class PointedTest {
                 m.removeAxiom(o,necessary);
                 m.removeAxiom(o,actual);
                 r.flush();
-                require(r.isConsistent() && !r.isEntailed(actual) && !r.getInstances(person,false).containsEntity(p),
+                require(r.isConsistent() && !r.isEntailed(actual) && !r.getInstances(child,false).containsEntity(p),
                     "removed actual assertion");
             } finally { r.dispose(); }
 
@@ -56,8 +56,8 @@ final class PointedTest {
             // singleton on the left of a general subclass axiom.
             OWLNamedIndividual q = df.getOWLNamedIndividual(IRI.create("https://example.org/actual#q"));
             OWLAnnotation note = df.getOWLAnnotation(df.getRDFSComment(),df.getOWLLiteral("necessary at every successor"));
-            m.addAxioms(o,Set.of(actual,possibleBuilding,df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(q),building),
-                df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(q),possible(building),Set.of(note))));
+            m.addAxioms(o,Set.of(actual,possibleAdult,df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(q),adult),
+                df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(q),possible(adult),Set.of(note))));
             for (OWLDocumentFormat format : List.of(new ManchesterSyntaxDocumentFormat(),
                     new RDFXMLDocumentFormat(),new TurtleDocumentFormat())) {
                 StringDocumentTarget out = new StringDocumentTarget();
@@ -187,9 +187,9 @@ final class PointedTest {
         OWLNamedIndividual p = e.getOWLIndividual("p");
         OWLReasoner r = new ReasonerInfo.Factory().createNonBufferingReasoner(root);
         try {
-            require(r.isConsistent() && r.getInstances(e.getOWLClass("Person"),false).containsEntity(p),
+            require(r.isConsistent() && r.getInstances(e.getOWLClass("Child"),false).containsEntity(p),
                 "actual assertion in import");
-            m.addAxiom(root,df.getOWLClassAssertionAxiom(e.getOWLClass("Building"),p));
+            m.addAxiom(root,df.getOWLClassAssertionAxiom(e.getOWLClass("Adult"),p));
             require(!r.isConsistent(),"imports and local assertions share one point");
         } finally { r.dispose(); }
     }

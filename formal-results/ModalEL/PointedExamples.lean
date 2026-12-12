@@ -5,17 +5,17 @@ namespace ModalEL.Pointed.Examples
 
 def vocab : Vocabulary := ⟨1,0,0⟩
 private def p : Fin vocab.rigid := ⟨0,by decide⟩
-private def person : Expr vocab := .atom 0
-private def building : Expr vocab := .atom 1
+private def child : Expr vocab := .atom 0
+private def adult : Expr vocab := .atom 1
 private def singleton : Expr vocab := .nom (.inl p)
 def laws : List (Statement vocab) :=
-  [.sub (.conj person building) .bot,.sub person (.diamond building)]
-def actual : List (Assertion vocab) := [⟨p,person⟩]
+  [.sub (.conj child adult) .bot,.sub child (.diamond adult)]
+def actual : List (Assertion vocab) := [⟨p,child⟩]
 
 private def domain (w : Bool) := {x : Bool // x = false ∨ w = true}
 private def fixed (w : Bool) : domain w := ⟨false,Or.inl rfl⟩
 
-/-- At the root p is a person. At its proper successor p is a building
+/-- At the root p is a child. In the other possible world p is an adult
     and a second, unnamed object exists. -/
 def worlds {m} (d : DataMap (vocab.sig m)) : Frame _ d where
   World := Bool
@@ -41,13 +41,13 @@ theorem actual_model : Models laws actual (worlds d) false := by
   · intro u _ k hk
     simp only [laws,List.mem_cons,List.not_mem_nil,or_false] at hk
     rcases hk with rfl|rfl
-    · cases u <;> simp [Statement.trueAt,Expr.eval,person,building,worlds]
+    · cases u <;> simp [Statement.trueAt,Expr.eval,child,adult,worlds]
     · intro x hx
       exact ⟨true,by cases u <;> simp [worlds],fixed true,hx.1,rfl,Or.inr ⟨rfl,rfl⟩⟩
-  · simp [Actual,actual,Expr.eval,person,worlds,fixed]
+  · simp [Actual,actual,Expr.eval,child,worlds,fixed]
 
 theorem necessary_impossible :
-    ¬∃ f : Frame _ d, ∃ w, Models (classAssertion (v := vocab) (.inl p) person :: laws) [] f w := by
+    ¬∃ f : Frame _ d, ∃ w, Models (classAssertion (v := vocab) (.inl p) child :: laws) [] f w := by
   rintro ⟨f,w,rules,_⟩
   simp only [laws,List.forall_mem_cons] at rules
   have root := rules w (f.refl w)
@@ -56,32 +56,32 @@ theorem necessary_impossible :
   exact (rules u hu).2.1 y ⟨(rules u hu).1 y hy,hb⟩
 
 theorem actual_only :
-    Entails ⟨laws,singleton,person⟩ actual .here d ∧
-    ¬Entails ⟨laws,singleton,person⟩ actual .necessary d := by
+    Entails ⟨laws,singleton,child⟩ actual .here d ∧
+    ¬Entails ⟨laws,singleton,child⟩ actual .necessary d := by
   constructor
-  · exact (membership_iff laws actual d ⟨p,person⟩ .here).2
+  · exact (membership_iff laws actual d ⟨p,child⟩ .here).2
       (fun _ _ h => h.2 _ (List.mem_singleton_self _))
   · intro h
     have hp := h (worlds d) false (actual_model d) true (.inl rfl) (fixed true) rfl
-    simp [person,Expr.eval,worlds] at hp
+    simp [child,Expr.eval,worlds] at hp
 
 /-- The OWL spelling used in examples/actual.ttl. Running the same singleton
     test as a class assertion and as a subclass axiom gives different answers. -/
 def exampleOWL : OWLSource vocab where
-  axioms := [.disjointClasses [person,building],.classMember (.inl p) person,
-    .core (.sub person (.diamond building))]
+  axioms := [.disjointClasses [child,adult],.classMember (.inl p) child,
+    .core (.sub child (.diamond adult))]
   lhs := singleton
-  rhs := person
+  rhs := child
 
 theorem owl_actual_only :
     OWLEntails exampleOWL .here d ∧ ¬OWLEntails exampleOWL .necessary d := by
   rw [owl_entails_iff exampleOWL rfl,owl_entails_iff exampleOWL rfl]
   exact actual_only d
 
-/-- If p is a person, the entire local domain must be the singleton {p}.
+/-- If p is a child, the entire local domain must be the singleton {p}.
     The extra object at the successor refutes the necessary inclusion.
     Searching only among objects carried from the root would miss it. -/
-def rootLaw : Statement vocab := .sub (.someR .top (.conj singleton person)) singleton
+def rootLaw : Statement vocab := .sub (.someR .top (.conj singleton child)) singleton
 
 theorem new_object :
     Entails ⟨[rootLaw],.top,singleton⟩ actual .here d ∧
@@ -89,7 +89,7 @@ theorem new_object :
   constructor
   · intro f w h x _
     exact h.1 w (f.refl w) rootLaw (List.mem_singleton_self _) x
-      ⟨_,trivial,rfl,h.2 ⟨p,person⟩ (List.mem_singleton_self _)⟩
+      ⟨_,trivial,rfl,h.2 ⟨p,child⟩ (List.mem_singleton_self _)⟩
   · have ok : Models [rootLaw] actual (worlds d) false := by
       refine ⟨?_,(actual_model d).2⟩
       intro u _ k hk
@@ -97,7 +97,7 @@ theorem new_object :
       rintro x ⟨y,_,_,hp⟩
       cases u with
       | false => exact Subtype.ext (x.property.resolve_right (by decide))
-      | true => simp [Expr.eval,person,worlds] at hp
+      | true => simp [Expr.eval,child,worlds] at hp
     intro h
     have eq := h (worlds d) false ok true (.inl rfl) ⟨true,Or.inr rfl⟩ trivial
     exact Bool.noConfusion (congrArg Subtype.val eq)

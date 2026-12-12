@@ -1,11 +1,11 @@
 Prefix: : <https://example.org/actual#>
 Ontology: <https://example.org/actual>
 
-Class: :Person
-    DisjointWith: :Building
-    SubClassOf: possible :Building
+Class: :Child
+    DisjointWith: :Adult
+    SubClassOf: possible :Adult
 
-Class: :Building
+Class: :Adult
 
 Individual: :p
-    Types: :Person
+    Types: :Child
